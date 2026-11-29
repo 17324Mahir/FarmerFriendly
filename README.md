@@ -1,0 +1,36 @@
+# HarvestBridge
+
+HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce from several farms and share a truck across buyers. A farmer lists a lot and its payment terms. A buyer requests a quantity and delivery window. The cooperative coordinator finds compatible lots, prices the freight and any storage, and sends each buyer their own quote. Only the assigned coordinator can turn the buyers’ acceptances into confirmed orders.
+
+**Project status.** This is the implementation blueprint for the four-person FarmerFriendly repository. The repository was empty at review on 29 November 2026. Application scaffolding, migrations, tests and the portal are future work. Start with your assignment below.
+
+## A delivery the system must support
+
+Three farmers list 400, 300 and 200 kg of tomatoes at BDT 100/kg. Two buyers request 500 and 300 kg. One truck can carry the combined 880 kg gross load and 40 crates. The BDT 4,000 fare splits into BDT 2,500 and BDT 1,500 by booked net weight. Only the second buyer needs overnight storage.
+
+Both buyers accept their own line prices, sources, payment terms and charges. In one SQL Server transaction the coordinator confirms both orders, allocates 800 kg, reserves the truck and books the second buyer’s storage. A shortage on any storage day rolls back the entire plan. The unsold 100 kg remains available.
+
+The coordinator records any required produce or freight advance before collection. Operators record physical handoffs. The assigned driver can share a position during the active trip. Buyers see their own milestones and record what arrived and what they accepted. Settlement uses accepted produce, fixed quoted charges and payments already recorded. The worked example ends with BDT 43,250 due from buyer A and BDT 28,800 from buyer B. [Reproduce the demonstration](docs/acceptance.md)
+
+## Find your assignment
+
+| Member | Build and deliver | Start here |
+| --- | --- | --- |
+| **Mahir · integrator** | Shared host and database migrations, all login and authorization, coordinator planning, versioned quotes, confirmations, cancellations, cross-module testing and final merges | [Platform and access](docs/architecture.md) · [Coordinator and database design](docs/database-and-confirmation.md) |
+| **Rafayet · marketplace** | Crop catalogue, farmer listings and terms, private buyer requests and stock allocation operations | [Marketplace handoff](docs/marketplace.md) |
+| **Ahnaf · logistics** | Provider capacity, fare offers, pooled transport, storage, operator milestones and private driver tracking | [Logistics handoff](docs/logistics.md) |
+| **Chinmay · settlement** | Advance and delivery payments, collection clearance, buyer receiving, credits, disputes and HTML/CSV receipts | [Settlement handoff](docs/settlement.md) |
+
+## Team references
+
+| When you need to… | Read |
+| --- | --- |
+| Place a controller, policy, service, mapping or portal screen | [Architecture, roles and planned folders](docs/architecture.md) |
+| Follow a record from listing to order, or implement a safe retry | [SQL Server model and confirmation transaction](docs/database-and-confirmation.md) and the owning module’s handoff above |
+| Call an endpoint or connect your module to another owner | [HTTP and integration contracts](docs/contracts.md) |
+| Start a branch, prepare a migration change or hand a PR to Mahir | [Team workflow and merge order](docs/team-workflow.md) |
+| Check the case-study rules, balances and quality targets | [Acceptance scenarios](docs/acceptance.md) |
+
+## Project basis
+
+The requirements come from the 25 November 2026 revision of the Group 9 *HarvestBridge* case study, especially §§0–9 and Appendix A. This implementation uses the requested .NET 10 SDK, ASP.NET Core 10 Web API, EF Core 10 and Microsoft SQL Server. The React/TypeScript portal, six participant roles, single cooperative and transaction-safe layered monolith carry over from the study. The four people above are the implementation team. The first milestone is Mahir’s shared foundation and contracts, followed by three independently reviewable module branches.
