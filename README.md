@@ -4,6 +4,10 @@ HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce 
 
 **Project status.** This is the implementation blueprint for the four-person FarmerFriendly repository. The repository was empty at review on 29 November 2026. Application scaffolding, migrations, tests and the portal are future work. Start with your assignment below.
 
+## Assignment requirements
+
+The submission requires a Web API with authentication and authorization, DTOs and mapping, three logical tiers, at least two models per user, and a complete Postman collection. Notion API documentation is optional. The [assignment checklist](docs/assignment-requirements.md) explains the implementation and test evidence to submit.
+
 ## A delivery the system must support
 
 Three farmers list 400, 300 and 200 kg of tomatoes at BDT 100/kg. Two buyers request 500 and 300 kg. One truck can carry the combined 880 kg gross load and 40 crates. The BDT 4,000 fare splits into BDT 2,500 and BDT 1,500 by booked net weight. Only the second buyer needs overnight storage.
@@ -33,4 +37,4 @@ The coordinator records any required produce or freight advance before collectio
 
 ## Project basis
 
-The requirements come from the 25 November 2026 revision of the Group 9 *HarvestBridge* case study, especially §§0–9 and Appendix A. This implementation uses the requested .NET 10 SDK, ASP.NET Core 10 Web API, EF Core 10 and Microsoft SQL Server. The React/TypeScript portal, six participant roles, single cooperative and transaction-safe layered monolith carry over from the study. The four people above are the implementation team. The first milestone is Mahir’s shared foundation and contracts, followed by three independently reviewable module branches.
+The requirements come from the 25 November 2026 revision of the Group 9 *HarvestBridge* case study, especially §§0–9 and Appendix A. The planned implementation uses the requested .NET 10 SDK, ASP.NET Core 10 Web API, EF Core 10 and Microsoft SQL Server. The React/TypeScript portal, six participant roles, single cooperative and transaction-safe layered monolith carry over from the study. The four people above are the implementation team. The first milestone is Mahir’s shared foundation and contracts, followed by three independently reviewable module branches.
