@@ -11,6 +11,42 @@ Mahir is the final reviewer and the only team member who merges into `main`. The
 | Ahnaf | Logistics/tracking mappings, trip, fare, bay availability and reservation contract fixtures | Storage profiles and operator handoffs, driver session and coordinator-only map | Last-day rollback, multi-buyer capacity, custody race, stale fix and recovery probe |
 | Chinmay | Settlement mappings, settlement calculator and advance-gate/dispatch fixtures | Payment evidence, buyer receiving, credits/refunds, disputes and immutable HTML/CSV exports | Collection gating, duplicate evidence, partial receipt, refund race and export figures/load |
 
+## Table ownership and dependencies
+
+Each module owner writes the entity and EF Core configurations for their schema. Mahir owns the shared DbContext, cross-module foreign keys, integrated migrations and transaction runner. Use the owning module’s contracts for cross-module reads and writes.
+
+### Mahir — Platform, Identity and Sales
+
+Build account login and policies, coordinator assignment, plans, versioned quotations, buyer consent, confirmation, cancellation and integration tests.
+
+- Owns `identity`: Cooperatives, Users, Roles, UserRoles, UserClaims, RoleClaims, UserLogins and UserTokens.
+- Owns `sales`: Plans, PlanRequests, QuoteVersions, QuoteLines, QuoteStorageDays, QuoteAcceptances, Orders, OrderLines, CommandResults and PlanEvents.
+- Needs Rafayet’s Requests and Lots for quote inputs and LotAllocations for stock changes. Needs Ahnaf’s Trips, FareOffers, Bays, BayDays, StorageProfiles and reservation contracts for quotation and confirmation, plus HandlingEvents for order milestones. Needs Chinmay’s authorized settlement summary and cancellation closeout.
+
+### Rafayet — Marketplace
+
+Build crop and grade references, farmer listings, the public catalogue, buyer requests and the inventory adapter.
+
+- Owns `market`: Crops, Grades, Lots, Requests, RequestLotRefs and LotAllocations.
+- Needs Mahir’s Users and Cooperatives for actor and ownership scope, OrderLines for the allocation foreign key, and the shared transaction for confirming stock and fulfilling a request. Ahnaf supplies verified collection or physical return through the custody operations.
+
+### Ahnaf — Logistics and Tracking
+
+Build provider operations, fleet and fares, trip and bay-day capacity, storage and transport reservations, physical custody and private driver tracking.
+
+- Owns `logistics`: Providers, ProviderStaff, Vehicles, Trips, FareOffers, StorageProfiles, Bays, BayDays, TripReservations, StorageReservations and HandlingEvents.
+- Owns `tracking`: Sessions and Samples. Mahir provisions provider staff membership and Ahnaf owns its EF mapping.
+- Needs Mahir’s Users and Cooperatives for staff and driver scope, Plans and OrderLines for reservations and events, and the accepted QuoteLines and QuoteStorageDays data for load requirements. Calls Rafayet’s stock custody operations for Lots and LotAllocations. Uses Chinmay’s advance clearance before pickup.
+
+### Chinmay — Settlement
+
+Build payment evidence, advance clearance, buyer receiving, credit and refunds, disputes and HTML/CSV receipt exports.
+
+- Owns `settlement`: Payments, Receipts, ReceiptLines, Disputes and Cancellations.
+- Needs Mahir’s Users, Plans, Orders and OrderLines for actor, assignment and ownership, and the frozen QuoteLines for price, terms and charges. Needs Ahnaf’s confirmed dispatched grams from HandlingEvents through the shipment milestone contract. Writes the receipt and asks Logistics to add Received in the same transaction.
+
+The [in-process contracts](contracts.md#in-process-integration) specify the shared transaction and module handoffs. The [database design](database-and-confirmation.md) links all six schema references.
+
 ## Work in a branch
 
 1. Clone FarmerFriendly, fetch `origin`, and branch from the agreed integration point. For normal work this is current `main`. Suggested short-lived names include `feature/rafayet-marketplace`, `feature/ahnaf-logistics`, `feature/chinmay-settlement` and `feature/mahir-sales`. Use another named branch for each independently reviewable follow-up.
