@@ -37,6 +37,18 @@ dotnet run --project backend --launch-profile https -- provision-participant \
 
 The Postman collection follows a two-buyer shipment from request claims to orders on a database with the integrated modules. The automated tests exercise the sales workflow with isolated fixtures, including buyer-specific access, exact BDT amounts, capacity failures and replay of the original confirmation. [Postman collection and test setup](docs/postman/README.md)
 
+## Run the portal locally
+
+Keep the API running on its HTTPS profile. In a second terminal, open `frontend` and start the Next.js development server. On this project’s Mac, Node 26 loads the public ASP.NET development certificate for the loopback API connection.
+
+```sh
+cd frontend
+npm ci
+npm run dev -- --hostname localhost --port 3000
+```
+
+Open [the cooperative workspace](http://localhost:3000) in Chrome. Sign in as a provisioned coordinator to claim requests, prepare plans, issue quotes and confirm shipments. A buyer can look up quotes for their own request, accept a version and view their orders. A fresh Azure database starts with empty lists. Completed commercial flows require the partner modules listed in the team handoff.
+
 ## Assignment requirements
 
 The submission requires a Web API with authentication and authorization, DTOs and mapping, three logical tiers, at least two models per user, and a complete Postman collection. Notion API documentation is optional. The [assignment checklist](docs/assignment-requirements.md) explains the implementation and test evidence to submit.

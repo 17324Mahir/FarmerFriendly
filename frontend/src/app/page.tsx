@@ -1,7 +1,5 @@
+import Workspace from "@/features/workspace/Workspace";
+
 export default function Home() {
-  return (
-    <main>
-      <h1>HarvestBridge</h1>
-    </main>
-  );
+  return <Workspace />;
 }

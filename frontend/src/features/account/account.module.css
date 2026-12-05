@@ -1,0 +1,82 @@
+.panel {
+  position: relative;
+  width: min(100%, 430px);
+  box-sizing: border-box;
+  padding: 36px 32px 26px;
+  border-top: 4px solid #f3c749;
+  background: #faf9f4;
+  color: #103e34;
+  text-align: left;
+}
+.panel h2 {
+  margin: 0 22px 8px 0;
+  font: 400 clamp(1.75rem, 4vw, 2.1rem)/1.09 var(--display, Georgia, serif);
+  letter-spacing: -.045em;
+}
+.intro { margin: 0 0 24px; color: #52665d; font-size: .92rem; line-height: 1.5; }
+.close {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d6ded1;
+  border-radius: 50%;
+  background: transparent;
+  color: #103e34;
+  font: inherit;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.close:hover { background: #e9eee4; }
+.form { display: grid; gap: 15px; }
+.form label { display: grid; gap: 6px; color: #27453a; font-size: .84rem; font-weight: 650; }
+.form input, .form select {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid #becabb;
+  border-radius: 7px;
+  background: #fffefa;
+  color: #173b30;
+  font: inherit;
+  font-size: .94rem;
+  font-weight: 400;
+}
+.form input:hover, .form select:hover { border-color: #7d9282; }
+.panel :is(button, input, select):focus-visible { outline: 2px solid #103e34; outline-offset: 3px; }
+.password { position: relative; display: block; }
+.password input { padding-right: 60px; }
+.password button, .footer button { border: 0; padding: 4px; background: transparent; color: #205343; font: inherit; font-weight: 650; cursor: pointer; }
+.password button { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); }
+.hint { margin: -9px 0 0; font-size: .78rem; font-weight: 400; color: #596b61; }
+.primary {
+  min-height: 44px;
+  margin-top: 6px;
+  border: 1px solid #e4b334;
+  border-radius: 7px;
+  background: #f3c749;
+  color: #103e34;
+  font: inherit;
+  font-size: .94rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.primary:hover:enabled { background: #eabe3e; }
+.primary:disabled, .footer button:disabled { cursor: wait; opacity: .65; }
+.error, .notice { margin: 0; padding: 9px 12px; border-inline-start: 3px solid; line-height: 1.4; font-size: .85rem; }
+.error { color: #812f22; background: #fff0e7; }
+.notice { color: #1f513b; background: #eaf1e5; }
+.footer { margin-top: 22px; padding-top: 16px; border-top: 1px solid #dbe1d5; color: #53685d; text-align: center; font-size: .86rem; }
+.footer button { text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel :is(button, input, select) { transition: background-color .15s ease, border-color .15s ease; }
+}
+@media (max-width: 460px) {
+  .panel { padding: 29px 20px 23px; }
+  .form input, .form select { font-size: 1rem; }
+}
