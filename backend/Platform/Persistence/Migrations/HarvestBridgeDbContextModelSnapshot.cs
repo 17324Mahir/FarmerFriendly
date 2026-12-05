@@ -22,6 +22,536 @@ namespace HarvestBridge.Api.Platform.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.CommandResult", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ActorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CommittedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("CooperativeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<byte[]>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("TargetId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("CooperativeId", "SubmissionKey")
+                        .IsUnique();
+
+                    b.ToTable("CommandResults", "sales");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.OrderLine", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("QuoteLineId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("QuoteVersionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuoteLineId")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "QuoteVersionId");
+
+                    b.HasIndex("QuoteVersionId", "QuoteLineId");
+
+                    b.ToTable("OrderLines", "sales");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.PlanEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<int>("ActorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("EvidenceKind")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<long?>("EvidenceOrderLineId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<long>("PlanId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("EvidenceOrderLineId");
+
+                    b.HasIndex("PlanId", "AtUtc", "Id");
+
+                    b.ToTable("PlanEvents", "sales");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.PlanRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("PlanId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RequestId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("PlanId", "RequestId")
+                        .IsUnique();
+
+                    b.ToTable("PlanRequests", "sales");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteAcceptance", b =>
+                {
+                    b.Property<long>("QuoteVersionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("AcceptedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("AcceptedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("QuoteVersionId");
+
+                    b.HasIndex("AcceptedBy");
+
+                    b.ToTable("QuoteAcceptances", "sales");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteLine", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("AdvanceDueBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("Crates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CropId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FarmLabel")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("FarmerId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("FreightShareBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<long>("GradeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("GrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("LotId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("NetG")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("OfferRevision")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PackingDetails")
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<DateTime>("PickupEndUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("PickupPoint")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<DateTime>("PickupStartUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<decimal>("PricePerKgBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal?>("ProduceAdvancePct")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("ProduceValueBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<long>("QuoteVersionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("StorageFeeBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("TermCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmerId");
+
+                    b.HasIndex("LotId", "QuoteVersionId");
+
+                    b.HasIndex("QuoteVersionId", "LotId")
+                        .IsUnique();
+
+                    b.ToTable("QuoteLines", "sales", t =>
+                        {
+                            t.HasCheckConstraint("CK_QuoteLines_Load", "[NetG] > 0 AND [GrossG] >= [NetG] AND [Crates] > 0 AND [OfferRevision] > 0");
+
+                            t.HasCheckConstraint("CK_QuoteLines_Term", "([TermCode]='ProduceAdvance' AND [ProduceAdvancePct] IS NOT NULL AND [ProduceAdvancePct] > 0 AND [ProduceAdvancePct] <= 100) OR ([TermCode] IN ('CashOnDelivery','FreightOnlyAdvance') AND [ProduceAdvancePct] IS NULL)");
+
+                            t.HasCheckConstraint("CK_QuoteLines_Value", "[PricePerKgBdt] >= 0 AND [ProduceValueBdt] >= 0 AND [FreightShareBdt] >= 0 AND [StorageFeeBdt] >= 0 AND [AdvanceDueBdt] >= 0");
+
+                            t.HasCheckConstraint("CK_QuoteLines_Window", "[PickupStartUtc] < [PickupEndUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteStorageDay", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BayDayId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("BayId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Crates")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("FeeBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<long>("GrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProfileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ProfileRevision")
+                        .HasColumnType("int");
+
+                    b.Property<long>("QuoteLineId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuoteLineId", "BayDayId")
+                        .IsUnique();
+
+                    b.HasIndex("QuoteLineId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("QuoteStorageDays", "sales", t =>
+                        {
+                            t.HasCheckConstraint("CK_QuoteStorageDays_Load", "[GrossG] > 0 AND [Crates] > 0 AND [FeeBdt] >= 0 AND [ProfileRevision] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BuyerId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("DeliverFromUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("DeliverToUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("DeliveryEndUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("DeliveryStartUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<long>("FareOfferId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("IssuedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("IssuedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PickupFromUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("PickupToUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<long>("PlanRequestId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RequestRevision")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TripDestination")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BuyerId");
+
+                    b.HasIndex("IssuedBy");
+
+                    b.HasIndex("PlanRequestId", "Round")
+                        .IsUnique();
+
+                    b.ToTable("QuoteVersions", "sales", t =>
+                        {
+                            t.HasCheckConstraint("CK_QuoteVersions_Revisions", "[Round] > 0 AND [RequestRevision] > 0");
+
+                            t.HasCheckConstraint("CK_QuoteVersions_Windows", "[DeliveryStartUtc] < [DeliveryEndUtc] AND [PickupFromUtc] < [PickupToUtc] AND [DeliverFromUtc] < [DeliverToUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.SalesOrder", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BuyerId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ConfirmedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<long>("PlanId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PlanRequestId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("QuoteVersionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RequestId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuoteVersionId")
+                        .IsUnique();
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.HasIndex("PlanId", "Id")
+                        .IsUnique();
+
+                    b.HasIndex("QuoteVersionId", "PlanRequestId");
+
+                    b.HasIndex("BuyerId", "ConfirmedAtUtc", "Id");
+
+                    b.HasIndex("PlanRequestId", "PlanId", "RequestId");
+
+                    b.ToTable("Orders", "sales");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.SalesPlan", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime?>("ConfirmedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("CooperativeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CoordinatorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CooperativeId");
+
+                    b.HasIndex("CoordinatorId", "State", "Id");
+
+                    b.HasIndex("TripId", "State", "Id");
+
+                    b.ToTable("Plans", "sales", t =>
+                        {
+                            t.HasCheckConstraint("CK_Plans_Round", "[Round] >= 0");
+
+                            t.HasCheckConstraint("CK_Plans_State", "[State] IN ('Draft','Quoted','Confirmed','CancelPending','Cancelled','Completed')");
+                        });
+                });
+
             modelBuilder.Entity("HarvestBridge.Api.Platform.Identity.ApplicationUser", b =>
                 {
                     b.Property<int>("Id")
@@ -331,6 +861,187 @@ namespace HarvestBridge.Api.Platform.Persistence.Migrations
                     b.ToTable("UserTokens", "identity");
                 });
 
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.CommandResult", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Platform.Persistence.Cooperative", null)
+                        .WithMany()
+                        .HasForeignKey("CooperativeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.OrderLine", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.SalesOrder", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("OrderId", "QuoteVersionId")
+                        .HasPrincipalKey("Id", "QuoteVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.QuoteLine", "QuoteLine")
+                        .WithMany()
+                        .HasForeignKey("QuoteVersionId", "QuoteLineId")
+                        .HasPrincipalKey("QuoteVersionId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("QuoteLine");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.PlanEvent", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("EvidenceOrderLineId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.SalesPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.PlanRequest", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.SalesPlan", "Plan")
+                        .WithMany("Requests")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteAcceptance", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AcceptedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.QuoteVersion", null)
+                        .WithOne("Acceptance")
+                        .HasForeignKey("HarvestBridge.Api.Modules.Sales.QuoteAcceptance", "QuoteVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteLine", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("FarmerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.QuoteVersion", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("QuoteVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteStorageDay", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.QuoteLine", null)
+                        .WithMany("StorageDays")
+                        .HasForeignKey("QuoteLineId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteVersion", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("BuyerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.PlanRequest", "PlanRequest")
+                        .WithMany("Quotes")
+                        .HasForeignKey("PlanRequestId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("PlanRequest");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.SalesOrder", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("BuyerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.SalesPlan", "Plan")
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.QuoteAcceptance", null)
+                        .WithMany()
+                        .HasForeignKey("QuoteVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.QuoteVersion", "QuoteVersion")
+                        .WithMany()
+                        .HasForeignKey("QuoteVersionId", "PlanRequestId")
+                        .HasPrincipalKey("Id", "PlanRequestId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Modules.Sales.PlanRequest", null)
+                        .WithMany()
+                        .HasForeignKey("PlanRequestId", "PlanId", "RequestId")
+                        .HasPrincipalKey("Id", "PlanId", "RequestId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+
+                    b.Navigation("QuoteVersion");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.SalesPlan", b =>
+                {
+                    b.HasOne("HarvestBridge.Api.Platform.Persistence.Cooperative", null)
+                        .WithMany()
+                        .HasForeignKey("CooperativeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.Api.Platform.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CoordinatorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HarvestBridge.Api.Platform.Identity.ApplicationUser", b =>
                 {
                     b.HasOne("HarvestBridge.Api.Platform.Persistence.Cooperative", null)
@@ -389,6 +1100,33 @@ namespace HarvestBridge.Api.Platform.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.PlanRequest", b =>
+                {
+                    b.Navigation("Quotes");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteLine", b =>
+                {
+                    b.Navigation("StorageDays");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.QuoteVersion", b =>
+                {
+                    b.Navigation("Acceptance");
+
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.SalesOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("HarvestBridge.Api.Modules.Sales.SalesPlan", b =>
+                {
+                    b.Navigation("Requests");
                 });
 #pragma warning restore 612, 618
         }

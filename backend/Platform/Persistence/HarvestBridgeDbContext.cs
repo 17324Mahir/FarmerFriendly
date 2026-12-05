@@ -1,18 +1,22 @@
 using HarvestBridge.Api.Platform.Identity;
+using HarvestBridge.Api.Modules.Sales;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.Api.Platform.Persistence;
 
-public sealed class HarvestBridgeDbContext(DbContextOptions<HarvestBridgeDbContext> options)
-    : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>(options)
+public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>
 {
+    public HarvestBridgeDbContext(DbContextOptions<HarvestBridgeDbContext> options) : base(options) { }
+    protected HarvestBridgeDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<Cooperative> Cooperatives => Set<Cooperative>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
+        SalesModel.Configure(model, Database.IsSqlServer());
 
         const string schema = "identity";
         model.Entity<Cooperative>(cooperative =>
@@ -64,6 +68,26 @@ public sealed class HarvestBridgeDbContext(DbContextOptions<HarvestBridgeDbConte
         model.Entity<IdentityRoleClaim<int>>().ToTable("RoleClaims", schema);
         model.Entity<IdentityUserLogin<int>>().ToTable("UserLogins", schema);
         model.Entity<IdentityUserToken<int>>().ToTable("UserTokens", schema);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        SetPortablePlanVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        SetPortablePlanVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void SetPortablePlanVersions()
+    {
+        if (Database.IsSqlServer()) return;
+        foreach (var plan in ChangeTracker.Entries<SalesPlan>().Where(e =>
+            e.State is EntityState.Added or EntityState.Modified))
+            plan.Property(p => p.Version).CurrentValue = System.Security.Cryptography.RandomNumberGenerator.GetBytes(8);
     }
 
     private static IdentityRole<int> SeedRole(int id, string name) => new()
