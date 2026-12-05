@@ -2,6 +2,17 @@
 
 Mahir runs the pooled-order demonstration against the integrated ASP.NET Core API and a real SQL Server writer. Each teammate supplies the fixtures and assertions for their own module. The values below are expected results for the implementation phase. All money is BDT. Business dates for storage use Asia/Dhaka, while event timestamps use UTC.
 
+## Mahir’s backend verification · 5 December 2026
+
+| Environment | Observed result |
+| --- | --- |
+| Local .NET 10 Release suite | 32 tests passed. The SQL Server concurrency test and the Postman collection require explicit configuration and were run separately. |
+| Local API with Azure SQL Database | 13 workflow cases passed in isolated schemas. These covered the two Appendix A orders, quote revisions, stock and capacity failures, competing confirmations, cancellation, dispatch, resolutions and settlement handoff. Test adapters supplied Marketplace, Logistics and Settlement data. |
+| Exported Postman collection against the local HTTPS fixture | Across the cancellation and resolution runs, all 102 HTTP requests completed and all 166 assertions passed. [Reproduction commands](postman/README.md#automated-evidence) |
+| Azure development database after testing | The readiness endpoint returned HTTP 200. EF recorded the Identity and Sales migrations. The database had ten Sales tables, zero remaining test schemas and zero participant or order rows. |
+
+The integrated Appendix A run, the full 36-case authorization matrix and the team load targets below remain open until the owner modules are available.
+
 ## Reproduce the Appendix A order
 
 1. **Rafayet** publishes three lots of grade-A tomatoes at BDT 100/kg. Two buyers request 500 kg and 300 kg for the same destination and compatible delivery windows. A request may reference one or more listings. At this point all 900 kg and the full trip capacity remain available.

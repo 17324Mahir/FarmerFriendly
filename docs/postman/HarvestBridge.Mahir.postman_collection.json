@@ -1,0 +1,1674 @@
+{
+  "info": {
+    "name": "HarvestBridge — Mahir backend",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run the numbered folders in order on an integrated development database with the Appendix A inputs. The default scenario leaves the confirmed shipment available for receiving."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://localhost:7062",
+      "type": "string"
+    },
+    {
+      "key": "requestA",
+      "value": "101",
+      "type": "string"
+    },
+    {
+      "key": "requestB",
+      "value": "102",
+      "type": "string"
+    },
+    {
+      "key": "requestAETag",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "requestBETag",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "trip",
+      "value": "21",
+      "type": "string"
+    },
+    {
+      "key": "fare",
+      "value": "52",
+      "type": "string"
+    },
+    {
+      "key": "lot1",
+      "value": "11",
+      "type": "string"
+    },
+    {
+      "key": "lot2",
+      "value": "12",
+      "type": "string"
+    },
+    {
+      "key": "lot3",
+      "value": "13",
+      "type": "string"
+    },
+    {
+      "key": "bayDay",
+      "value": "71",
+      "type": "string"
+    },
+    {
+      "key": "scenario",
+      "value": "read-only",
+      "type": "string"
+    },
+    {
+      "key": "evidenceLine",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "evidenceKind",
+      "value": "Dispatched",
+      "type": "string"
+    },
+    {
+      "key": "registerPublic",
+      "value": "false",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Coordinator — prepare quotes",
+      "description": "Requires two open matching fixture requests, their current ETags, a trip assigned to this coordinator and an approved fare for the new plan. The collection uses a single HTTPS cookie jar.",
+      "item": [
+        {
+          "name": "Bootstrap session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Coordinator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get('coordinatorEmail');",
+                  "const password = pm.environment.get('coordinatorPassword');",
+                  "if (!email || !password) throw new Error('Set local email and password environment values for this account.');",
+                  "pm.variables.set('loginBody', JSON.stringify({email, password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Expected participant role', () => { pm.expect(pm.response.json().role).to.equal('Coordinator'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh signed-in session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Claim request A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{requestAETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/requests/{{requestA}}/claim"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Claim request B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{requestBETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/requests/{{requestB}}/claim"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tripId\": \"{{trip}}\",\n  \"requestIds\": [\n    \"{{requestA}}\",\n    \"{{requestB}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('planId', pm.response.json().planId);",
+                  "pm.test('ETag present', () => { pm.expect(pm.response.headers.get('ETag')).to.be.a('string'); });",
+                  "pm.collectionVariables.set('planETag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List assigned plans",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/plans"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Collection envelope', () => { pm.expect(pm.response.json().items).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get current draft",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ETag present', () => { pm.expect(pm.response.headers.get('ETag')).to.be.a('string'); });",
+                  "pm.collectionVariables.set('planETag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit draft membership",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{planETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tripId\": \"{{trip}}\",\n  \"requestIds\": [\n    \"{{requestA}}\",\n    \"{{requestB}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ETag present', () => { pm.expect(pm.response.headers.get('ETag')).to.be.a('string'); });",
+                  "pm.collectionVariables.set('planETag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Issue pooled quote round",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{planETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}/quote-rounds",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fareOfferId\": \"{{fare}}\",\n  \"requests\": [\n    {\n      \"requestId\": \"{{requestA}}\",\n      \"lines\": [\n        {\n          \"lotId\": \"{{lot1}}\",\n          \"netG\": \"200000\",\n          \"grossG\": \"220000\",\n          \"crates\": 10,\n          \"storageDays\": []\n        },\n        {\n          \"lotId\": \"{{lot2}}\",\n          \"netG\": \"150000\",\n          \"grossG\": \"164000\",\n          \"crates\": 7,\n          \"storageDays\": []\n        },\n        {\n          \"lotId\": \"{{lot3}}\",\n          \"netG\": \"150000\",\n          \"grossG\": \"166000\",\n          \"crates\": 8,\n          \"storageDays\": []\n        }\n      ]\n    },\n    {\n      \"requestId\": \"{{requestB}}\",\n      \"lines\": [\n        {\n          \"lotId\": \"{{lot1}}\",\n          \"netG\": \"200000\",\n          \"grossG\": \"220000\",\n          \"crates\": 10,\n          \"storageDays\": [\n            {\n              \"bayDayId\": \"{{bayDay}}\",\n              \"feeBdt\": \"200.00\"\n            }\n          ]\n        },\n        {\n          \"lotId\": \"{{lot2}}\",\n          \"netG\": \"100000\",\n          \"grossG\": \"110000\",\n          \"crates\": 5,\n          \"storageDays\": [\n            {\n              \"bayDayId\": \"{{bayDay}}\",\n              \"feeBdt\": \"100.00\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('ETag present', () => { pm.expect(pm.response.headers.get('ETag')).to.be.a('string'); });",
+                  "pm.collectionVariables.set('planETag', pm.response.headers.get('ETag'));",
+                  "pm.collectionVariables.set('round', pm.response.json().round);",
+                  "for (const buyer of ['A', 'B']) {",
+                  "  const q = pm.response.json().quotes.find(x => x.requestId === pm.variables.get('request' + buyer));",
+                  "  pm.expect(q, 'buyer ' + buyer).to.exist;",
+                  "  pm.collectionVariables.set('quote' + buyer, q.quoteVersionId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('csrf');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Buyer A — review and accept",
+      "description": "The buyer can read and accept only their own quote version.",
+      "item": [
+        {
+          "name": "Bootstrap session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Buyer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get('buyerAEmail');",
+                  "const password = pm.environment.get('buyerAPassword');",
+                  "if (!email || !password) throw new Error('Set local email and password environment values for this account.');",
+                  "pm.variables.set('loginBody', JSON.stringify({email, password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Expected participant role', () => { pm.expect(pm.response.json().role).to.equal('Buyer'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh signed-in session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List request quotes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/requests/{{requestA}}/quotes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read own price and terms",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/quote-versions/{{quoteA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Appendix A advance', () => { pm.expect(pm.response.json().dueNowBdt).to.equal('5250.00'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Try other buyer’s quote",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/quote-versions/{{quoteB}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Forbidden response', () => { pm.expect(pm.response.json().code).to.equal('forbidden'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accept this version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/quote-versions/{{quoteA}}/accept"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('csrf');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Buyer B — review and accept",
+      "description": "The buyer can read and accept only their own quote version.",
+      "item": [
+        {
+          "name": "Bootstrap session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Buyer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get('buyerBEmail');",
+                  "const password = pm.environment.get('buyerBPassword');",
+                  "if (!email || !password) throw new Error('Set local email and password environment values for this account.');",
+                  "pm.variables.set('loginBody', JSON.stringify({email, password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Expected participant role', () => { pm.expect(pm.response.json().role).to.equal('Buyer'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh signed-in session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List request quotes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/requests/{{requestB}}/quotes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read own price and terms",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/quote-versions/{{quoteB}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Appendix A advance', () => { pm.expect(pm.response.json().dueNowBdt).to.equal('3000.00'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Try other buyer’s quote",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/quote-versions/{{quoteA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Forbidden response', () => { pm.expect(pm.response.json().code).to.equal('forbidden'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accept this version",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/requests/{{requestB}}/quote-versions/{{quoteB}}/accept"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('csrf');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Coordinator — confirm and inspect orders",
+      "description": "A replay uses the original ETag, idempotency key and body. Both responses must identify the same orders.",
+      "item": [
+        {
+          "name": "Bootstrap session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Coordinator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get('coordinatorEmail');",
+                  "const password = pm.environment.get('coordinatorPassword');",
+                  "if (!email || !password) throw new Error('Set local email and password environment values for this account.');",
+                  "pm.variables.set('loginBody', JSON.stringify({email, password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Expected participant role', () => { pm.expect(pm.response.json().role).to.equal('Coordinator'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh signed-in session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm accepted round",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{confirmationKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{confirmationETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"round\": {{round}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('confirmationKey', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('confirmationETag', pm.collectionVariables.get('planETag'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('ETag present', () => { pm.expect(pm.response.headers.get('ETag')).to.be.a('string'); });",
+                  "pm.collectionVariables.set('planETag', pm.response.headers.get('ETag'));",
+                  "pm.collectionVariables.set('orders', JSON.stringify(pm.response.json().orders));",
+                  "for (const buyer of ['A', 'B']) {",
+                  "  const order = pm.response.json().orders.find(x => x.requestId === pm.variables.get('request' + buyer));",
+                  "  pm.collectionVariables.set('order' + buyer, order.orderId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay confirmed command",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{confirmationKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{confirmationETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"round\": {{round}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Same order IDs', () => { pm.expect(pm.response.json().orders).to.deep.equal(JSON.parse(pm.collectionVariables.get('orders'))); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List orders for assigned plans",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read confirmed order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read order milestones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}/milestones"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('csrf');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Buyer A — verify order privacy",
+      "description": "These assertions check direct and linked order views after confirmation.",
+      "item": [
+        {
+          "name": "Bootstrap session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Buyer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get('buyerAEmail');",
+                  "const password = pm.environment.get('buyerAPassword');",
+                  "if (!email || !password) throw new Error('Set local email and password environment values for this account.');",
+                  "pm.variables.set('loginBody', JSON.stringify({email, password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Expected participant role', () => { pm.expect(pm.response.json().role).to.equal('Buyer'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh signed-in session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read own order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Try another buyer’s order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderB}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Try another buyer’s milestones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderB}}/milestones"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('csrf');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Coordinator — cancellation or resolution",
+      "description": "Set scenario to cancel for an undispatched plan, or resolution for a dispatched plan with actual order-line evidence. Both actions are skipped when scenario is read-only.",
+      "item": [
+        {
+          "name": "Bootstrap session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Coordinator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get('coordinatorEmail');",
+                  "const password = pm.environment.get('coordinatorPassword');",
+                  "if (!email || !password) throw new Error('Set local email and password environment values for this account.');",
+                  "pm.variables.set('loginBody', JSON.stringify({email, password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Expected participant role', () => { pm.expect(pm.response.json().role).to.equal('Coordinator'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh signed-in session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh current plan ETag",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ETag present', () => { pm.expect(pm.response.headers.get('ETag')).to.be.a('string'); });",
+                  "pm.collectionVariables.set('planETag', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel before dispatch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{planETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Cooperative cancelled before dispatch\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('scenario') !== 'cancel') pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ETag present', () => { pm.expect(pm.response.headers.get('ETag')).to.be.a('string'); });",
+                  "pm.collectionVariables.set('planETag', pm.response.headers.get('ETag'));",
+                  "pm.test('Cancellation state', () => { pm.expect(pm.response.json().state).to.be.oneOf(['Cancelled','CancelPending']); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record a resolution with handling evidence",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{planETag}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans/{{planId}}/resolutions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Shipment delay reported\",\n  \"action\": \"Await buyer receipt\",\n  \"evidence\": {\n    \"orderLineId\": \"{{evidenceLine}}\",\n    \"kind\": \"{{evidenceKind}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('scenario') !== 'resolution') pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('csrf');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Optional public registration",
+      "description": "Set registerPublic to true and supply registrationEmail / registrationPassword with local environment values. Each run needs a fresh address.",
+      "item": [
+        {
+          "name": "Bootstrap registration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf', pm.response.json().csrfToken);",
+                  "pm.test('Token returned', () => { pm.expect(pm.response.json().csrfToken).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register public buyer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{{registrationBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('registerPublic') !== 'true') { pm.execution.skipRequest(); } else {",
+                  "  const email = pm.environment.get('registrationEmail'), password = pm.environment.get('registrationPassword');",
+                  "  if (!email || !password) throw new Error('Set the local registration credentials first.');",
+                  "  pm.variables.set('registrationBody', JSON.stringify({displayName: 'Pilot buyer', email, password, role: 'Buyer'}));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

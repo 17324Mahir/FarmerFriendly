@@ -23,6 +23,16 @@ Build account login and policies, coordinator assignment, plans, versioned quota
 - Owns `sales`: Plans, PlanRequests, QuoteVersions, QuoteLines, QuoteStorageDays, QuoteAcceptances, Orders, OrderLines, CommandResults and PlanEvents.
 - Needs Rafayet’s Requests and Lots for quote inputs and LotAllocations for stock changes. Needs Ahnaf’s Trips, FareOffers, Bays, BayDays, StorageProfiles and reservation contracts for quotation and confirmation, plus HandlingEvents for order milestones. Needs Chinmay’s authorized settlement summary and cancellation closeout.
 
+The `CoordinatorSales` migration installs Mahir’s ten sales tables after `InitialIdentity`. It enforces the relationships within Sales and Identity. At the shared database gate, add the external foreign keys once the referenced marketplace and logistics tables exist. Build that migration from the current Sales snapshot.
+
+| Feature owner | Adapters to register with the shared .NET host |
+| --- | --- |
+| Rafayet | `ISalesMarketplace` for requests, lots and claims. `IMarketplaceOrderAllocation` for locking, reservation, fulfilment and release. |
+| Ahnaf | `ISalesLogistics` for trip, fare and bay-day facts. `ILogisticsOrderAllocation` for bookings, custody evidence and buyer-visible milestones. `IProviderStaffProvisioning` for verified operator or driver membership. |
+| Chinmay | `ISettlementOrders` for authorized settlement summaries and final cancellation records. Use the Sales settlement-order reader to obtain frozen terms inside the shared transaction. |
+
+Register adapters as scoped services. A mutation must use the supplied database context and open transaction. Sales commits after every participating module succeeds. Until a required adapter is registered, the affected command returns HTTP 503 with code `module_unavailable`. The real host never seeds demonstration inventory. [Planning ports](../backend/Modules/Sales/Planning/PlanningPorts.cs) · [Order ports](../backend/Modules/Sales/Orders/ModuleOrderContracts.cs) · [Postman and test setup](postman/README.md)
+
 ### Rafayet — Marketplace
 
 Build crop and grade references, farmer listings, the public catalogue, buyer requests and the inventory adapter.

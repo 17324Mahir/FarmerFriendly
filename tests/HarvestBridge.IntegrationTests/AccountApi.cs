@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace HarvestBridge.IntegrationTests;
 
-internal sealed class AccountApi : WebApplicationFactory<Program>
+internal class AccountApi : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

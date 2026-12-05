@@ -2,11 +2,11 @@
 
 HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce from several farms and share a truck across buyers. A farmer lists a lot and its payment terms. A buyer requests a quantity and delivery window. The cooperative coordinator finds compatible lots, prices the freight and any storage, and sends each buyer their own quote. Only the assigned coordinator can turn the buyers’ acceptances into confirmed orders.
 
-**Project status.** The .NET 10 backend includes account registration, cookie login, logout, and session bootstrap. The initial SQL Server migration creates the cooperative and the six participant roles. The module guides below describe the planned marketplace, coordinator, logistics, and settlement features.
+**Backend status.** Mahir’s API supports accounts, request claims, plan drafting, versioned quotes, buyer consent, atomic confirmation, order reads, cancellation and evidence-backed resolutions. Two EF migrations create the Identity and Sales schemas. The account API runs directly against Azure SQL. Commercial workflows use the Marketplace, Logistics and Settlement adapters described in the team handoff. The HTTP tests supply these adapters with synthetic records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
 
 ## Run the backend
 
-From the repository root, restore the pinned EF tool and run the account tests.
+From the repository root, restore the pinned EF tool and run the backend tests.
 
 ```sh
 dotnet tool restore
@@ -19,7 +19,7 @@ For local development with Azure SQL, sign in to the Azure CLI with a Microsoft 
 dotnet user-secrets set 'ConnectionStrings:HarvestBridge' 'Server=tcp:<server>.database.windows.net,1433;Database=HarvestBridge;Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;Connect Timeout=45' --project backend
 ```
 
-Apply the initial migration to the intended development database using an identity with migration permissions. The API can then run with its application identity.
+Apply the migrations to the intended development database using an identity with migration permissions. The API can then run with its application identity.
 
 ```sh
 ASPNETCORE_ENVIRONMENT=Development dotnet ef database update --project backend
@@ -27,6 +27,15 @@ dotnet run --project backend --launch-profile https
 ```
 
 The API listens at `https://localhost:7062`. Use `GET /api/v1/health/ready` to check the database connection. To test accounts in Postman, call `GET /api/v1/auth/session`, retain its cookies, and send the returned `csrfToken` as the `X-CSRF-TOKEN` header on account POSTs. Fetch a fresh session after login or logout. [Account request and response contracts](docs/contracts.md#accounts-and-coordinator-endpoints)
+
+Farmers and buyers can register through the API. A deployment operator can create a verified coordinator with the command below. It prompts for the initial password. The connecting database principal must belong to `db_owner` or the deployment-managed `HarvestBridgeProvisioner` role with the necessary data permissions. Transport operators, storage operators and drivers also require `--provider-id` and the Logistics membership adapter.
+
+```sh
+dotnet run --project backend --launch-profile https -- provision-participant \
+  --role Coordinator --email 'coordinator@example.test' --display-name 'Cooperative Coordinator'
+```
+
+The Postman collection follows a two-buyer shipment from request claims to orders on a database with the integrated modules. The automated tests exercise the sales workflow with isolated fixtures, including buyer-specific access, exact BDT amounts, capacity failures and replay of the original confirmation. [Postman collection and test setup](docs/postman/README.md)
 
 ## Assignment requirements
 

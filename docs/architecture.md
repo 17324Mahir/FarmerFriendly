@@ -89,7 +89,17 @@ Within a module, API handlers call application services. The domain depends only
 
 An anonymous visitor may browse the public catalogue and use account entry endpoints. Treat role claims as the first check. For example, a coordinator assigned to another truck cannot fetch its coordinates, and a buyer on the same truck cannot see another buyer’s lines. The end-to-end refusal matrix belongs to Mahir, with fixtures contributed by each module owner. [Acceptance scenarios](acceptance.md)
 
+### Applying the backend resource policy
+
+After loading the requested record, construct a `ParticipantResource` from its stored cooperative, owner, assignment, or provider relationship. Call `IAuthorizationService.AuthorizeAsync(User, resource, ParticipantResourcePolicy.Name)`. For an operation inside the shared transaction, verify the current actor and apply `resource.Allows(actor)` to the records read under the transaction's locks. The plan controller uses this same rule for reads and writes.
+
+Marketplace supplies the stored farmer or buyer ID. Logistics resolves a vehicle or bay's provider and loads the actor's matching staff row. Starting driver sharing requires current provider membership and assignment on a dispatched trip. Submitting a fix and reading live coordinates also require an open session matching the trip, driver, and assignment revision. The caller's linkage, commercial state, consent, and custody checks remain part of the owning use case. [Resource policy implementation](../backend/Platform/Identity/ParticipantResource.cs)
+
+The HTTP test matrix has 36 denial cases. The two quote acceptance routes contribute six on the Sales branch. The other 30 exercise Marketplace's direct and linked operations for reading, amending, or cancelling a request and editing or withdrawing a lot. Run those against the Marketplace endpoints when that module is integrated. [Authorization acceptance matrix](acceptance.md#authorization-evidence)
+
 ## Operation and growth
+
+For a deployment with multiple API instances, set `DataProtection__KeyRingDirectory` to the same protected shared directory on each instance and `DataProtection__CertificateThumbprint` to the certificate installed for the API identity. All instances use the same application name to read session and antiforgery cookies. Local single-instance development uses the framework’s local key store.
 
 Keep credentials out of the repository, use an encrypted connection to the private database, and separate migration credentials from the application identity. Include a correlation ID on errors and an actor/time audit for commercial transitions. GPS coordinates, session tokens and payment evidence stay out of general application logs. Provide a process liveness check and a database-backed readiness check. If the writer is unavailable, show the last known page state with its age and return a retryable error on a write.
 
