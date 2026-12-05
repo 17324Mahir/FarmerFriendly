@@ -16,12 +16,12 @@ using Microsoft.Data.SqlClient;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers().AddJsonOptions(options => SalesJson.Configure(options.JsonSerializerOptions));
+builder.Services.AddControllers().AddJsonOptions(options => ApiJson.Configure(options.JsonSerializerOptions));
 builder.Services.AddScoped<SalesScope>();
-builder.Services.AddScoped<SalesCommands>();
+builder.Services.AddScoped<ICommandRunner, CommandRunner>();
 builder.Services.AddSalesHandoffs();
 builder.Services.AddParticipantResourceAuthorization();
-builder.Services.AddExceptionHandler<SalesErrorHandler>();
+builder.Services.AddExceptionHandler<CommandExceptionHandler>();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblems.Enrich);
 builder.Services.Configure<ExceptionHandlerOptions>(options => options.StatusCodeSelector = exception =>
 {

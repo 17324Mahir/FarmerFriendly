@@ -90,11 +90,17 @@ If the second buyer’s storage is unavailable, return 409 with code `storage_ca
 
 ## In-process integration
 
+Module HTTP handlers inject `ICommandRunner` from `HarvestBridge.Api.Platform.Persistence`. Call `RunAsync` with the authenticated actor, a stable operation name (such as `logistics.dispatch`), the target ID, the submission UUID, and the normalized request DTO. A collection create uses a null target. All modules share the cooperative’s submission keys. [Runner contract](../backend/Platform/Persistence/CommandRunner.cs)
+
+Supply two callbacks. The authorization callback reads the current owner or assignment and throws `CommandException` on denial. It runs on every attempt, including replay. The execution callback checks the precondition and domain rules, applies writes and returns a successful `CommandResponse` with the response body and optional row version. Throw `CommandException` for a business rejection so all writes roll back and the key stays available.
+
+Each callback receives the same `CommandScope` for that attempt. Use `scope.Db` for queries and writes and resolve collaborators through `scope.Services` so they share its transaction. Pass that context into nested module operations. The runner owns the final save and commit. A retry opens a fresh scope. On replay, the stored response body is a `JsonElement` suitable for returning directly to the client.
+
 | Handoff | Producer → consumer | Required information and effect |
 | --- | --- | --- |
 | Authenticated actor and policy | Mahir → all | User ID, cooperative ID and role. The handler loads owner, assignment or staff membership and authorizes the resource. |
 | Quote inputs | Rafayet, Ahnaf → Mahir | Request and lot revisions, terms, collection/delivery windows, available stock, trip/offer, per-day capacity and storage profile. Read-only preview before consent. |
-| Confirmation | Mahir → Rafayet and Ahnaf | `AllocationTransaction` supplies one open context/transaction. Recheck request/lot and logistics facts in the global lock order. After line IDs exist, write allocations, reservations, Fulfilled requests and confirmation in that transaction. |
+| Confirmation | Mahir → Rafayet and Ahnaf | `ICommandRunner` supplies one open context/transaction. Recheck request/lot and logistics facts in the global lock order. After line IDs exist, write allocations, reservations, Fulfilled requests and confirmation in that transaction. |
 | Collection | Ahnaf → Chinmay and Rafayet | `IAdvanceGate.EnsureCollectable(orderLineId,tx)` verifies recorded advances. `MarkCollected` transfers the line to custody with its handling event. |
 | Receiving | Chinmay ↔ Ahnaf | `IShipmentMilestones.GetDispatchFacts(orderId,tx)` provides dispatched grams per line. `AppendReceived(orderId,lineIds,tx)` records milestones in the receipt transaction. |
 | Cancellation | Mahir → all three | Release unused rows and keep custody evidence. At final pre-dispatch cancellation, call `RecordCancellation(orderId,tx)` for financial disposition. Physical releases and payment refunds retain independent evidence. |
