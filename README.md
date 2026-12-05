@@ -2,7 +2,31 @@
 
 HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce from several farms and share a truck across buyers. A farmer lists a lot and its payment terms. A buyer requests a quantity and delivery window. The cooperative coordinator finds compatible lots, prices the freight and any storage, and sends each buyer their own quote. Only the assigned coordinator can turn the buyers’ acceptances into confirmed orders.
 
-**Project status.** This is the implementation blueprint for the four-person FarmerFriendly repository. The repository was empty at review on 29 November 2026. Application scaffolding, migrations, tests and the portal are future work. Start with your assignment below.
+**Project status.** The .NET 10 backend includes account registration, cookie login, logout, and session bootstrap. The initial SQL Server migration creates the cooperative and the six participant roles. The module guides below describe the planned marketplace, coordinator, logistics, and settlement features.
+
+## Run the backend
+
+From the repository root, restore the pinned EF tool and run the account tests.
+
+```sh
+dotnet tool restore
+dotnet test HarvestBridge.slnx
+```
+
+For local development with Azure SQL, sign in to the Azure CLI with a Microsoft Entra identity that has access to the development database. Set the connection once in .NET User Secrets, substituting your logical server name.
+
+```sh
+dotnet user-secrets set 'ConnectionStrings:HarvestBridge' 'Server=tcp:<server>.database.windows.net,1433;Database=HarvestBridge;Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;Connect Timeout=45' --project backend
+```
+
+Apply the initial migration to the intended development database using an identity with migration permissions. The API can then run with its application identity.
+
+```sh
+ASPNETCORE_ENVIRONMENT=Development dotnet ef database update --project backend
+dotnet run --project backend --launch-profile https
+```
+
+The API listens at `https://localhost:7062`. Use `GET /api/v1/health/ready` to check the database connection. To test accounts in Postman, call `GET /api/v1/auth/session`, retain its cookies, and send the returned `csrfToken` as the `X-CSRF-TOKEN` header on account POSTs. Fetch a fresh session after login or logout. [Account request and response contracts](docs/contracts.md#accounts-and-coordinator-endpoints)
 
 ## Assignment requirements
 

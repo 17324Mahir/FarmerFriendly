@@ -36,31 +36,32 @@ Use the case study’s patterns where they solve a concrete problem. Rafayet’s
 
 ## Planned repository layout
 
-The implementation team will create these directories after the planning commit. Keep one ASP.NET Core project initially, with module boundaries enforced by code review and integration tests.
+The API lives in `backend/` and the Next.js portal lives in `frontend/`. The module and test folders below show where to add each feature. Keep one ASP.NET Core project initially, with module boundaries enforced by code review and integration tests.
 
 ```text
 HarvestBridge.slnx
-src/
-  HarvestBridge.Api/
-    Program.cs                   host, policies, DI registrations
-    Platform/
-      Identity/                  Identity mappings, login, policies, actor context
-      Persistence/               HarvestBridgeDbContext, transaction runner, Migrations/
-      Http/                      Problem Details, idempotency and ETag helpers
-    Modules/
-      Marketplace/               Rafayet
-      Sales/                     Mahir
-      Logistics/                 Ahnaf, including Tracking/
-      Settlement/                Chinmay
-      <module>/                  convention for each directory above
-        Contracts/               public DTOs and interfaces for other modules
-        Api/                     versioned endpoints and resource-policy calls
-        Application/             commands, queries and orchestration
-        Domain/                  entities, value objects and rules
-        Infrastructure/          EF configurations, repositories and adapters
-  HarvestBridge.Portal/
-    src/auth/                    session, CSRF and role-aware navigation (Mahir)
-    src/features/                marketplace/, sales/, logistics/, settlement/
+backend/
+  HarvestBridge.Api.csproj
+  Program.cs                     host, policies, DI registrations
+  Platform/
+    Identity/                    Identity mappings, login, policies, actor context
+    Persistence/                 HarvestBridgeDbContext, transaction runner, Migrations/
+    Http/                        Problem Details, idempotency and ETag helpers
+  Modules/
+    Marketplace/                 Rafayet
+    Sales/                       Mahir
+    Logistics/                   Ahnaf, including Tracking/
+    Settlement/                  Chinmay
+    <module>/                    convention for each directory above
+      Contracts/                 public DTOs and interfaces for other modules
+      Api/                       versioned endpoints and resource-policy calls
+      Application/               commands, queries and orchestration
+      Domain/                    entities, value objects and rules
+      Infrastructure/            EF configurations, repositories and adapters
+frontend/
+  src/app/                       Next.js pages and layouts
+  src/auth/                      session, CSRF and role-aware navigation (Mahir)
+  src/features/                  marketplace/, sales/, logistics/, settlement/
 tests/
   HarvestBridge.UnitTests/       pure calculations, builders, state transitions
   HarvestBridge.IntegrationTests/ real SQL Server, HTTP policies, concurrency, retries
