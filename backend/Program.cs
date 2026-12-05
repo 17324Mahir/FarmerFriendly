@@ -1,6 +1,9 @@
 using System.Threading.RateLimiting;
+using HarvestBridge.Api.Modules.Sales;
+using HarvestBridge.Api.Modules.Sales.Orders;
 using HarvestBridge.Api.Platform.Http;
 using HarvestBridge.Api.Platform.Identity;
+using HarvestBridge.Api.Platform.Identity.Provisioning;
 using HarvestBridge.Api.Platform.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -13,7 +16,12 @@ using Microsoft.Data.SqlClient;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options => SalesJson.Configure(options.JsonSerializerOptions));
+builder.Services.AddScoped<SalesScope>();
+builder.Services.AddScoped<SalesCommands>();
+builder.Services.AddSalesHandoffs();
+builder.Services.AddParticipantResourceAuthorization();
+builder.Services.AddExceptionHandler<SalesErrorHandler>();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblems.Enrich);
 builder.Services.Configure<ExceptionHandlerOptions>(options => options.StatusCodeSelector = exception =>
 {
@@ -59,7 +67,14 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.SuppressReadingTokenFromFormBody = true;
 });
-builder.Services.AddDataProtection().SetApplicationName("HarvestBridge");
+var protection = builder.Services.AddDataProtection().SetApplicationName("HarvestBridge");
+if (builder.Configuration["DataProtection:KeyRingDirectory"] is { Length: > 0 } keyDirectory)
+{
+    var certificate = builder.Configuration["DataProtection:CertificateThumbprint"];
+    if (string.IsNullOrWhiteSpace(certificate))
+        throw new InvalidOperationException("A shared key ring requires its encryption certificate thumbprint.");
+    protection.PersistKeysToFileSystem(new DirectoryInfo(keyDirectory)).ProtectKeysWithCertificate(certificate);
+}
 builder.Services.AddAuthorization(options =>
 {
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
@@ -76,6 +91,11 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+if (args.FirstOrDefault() == "provision-participant")
+{
+    Environment.ExitCode = await ParticipantProvisioningCommand.RunAsync(app.Services, args[1..]);
+    return;
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
