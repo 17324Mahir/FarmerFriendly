@@ -41,7 +41,8 @@ builder.Services.AddDbContext<HarvestBridgeDbContext>(options =>
     if (string.IsNullOrWhiteSpace(connection))
         options.AddInterceptors(new MissingDatabaseConnection());
 });
-builder.Services.AddHealthChecks().AddDbContextCheck<HarvestBridgeDbContext>();
+builder.Services.AddHealthChecks().AddDbContextCheck<HarvestBridgeDbContext>(
+    name: "database_schema", customTestQuery: DatabaseReadiness.CheckAsync);
 builder.Services.AddIdentity<ApplicationUser, IdentityRole<int>>(options =>
 {
     options.Stores.SchemaVersion = IdentitySchemaVersions.Version2;

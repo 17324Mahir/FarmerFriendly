@@ -10,16 +10,43 @@ public static class ApiJson
     private static JsonSerializerOptions MakeOptions()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        Configure(options);
+        ConfigureContracts(options);
         return options;
     }
 
     public static void Configure(JsonSerializerOptions options)
     {
+        ConfigureContracts(options);
+        options.Converters.Add(new UtcTimestamp());
+    }
+
+    // Persisted command fingerprints and replay results continue to use the existing JSON format.
+    private static void ConfigureContracts(JsonSerializerOptions options)
+    {
         options.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
         options.NumberHandling = JsonNumberHandling.Strict;
         options.Converters.Add(new WholeNumberString());
         options.Converters.Add(new DecimalString());
+    }
+
+    private sealed class UtcTimestamp : JsonConverter<DateTime>
+    {
+        public override DateTime Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            var value = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            if (value is null || value.Length < 20 ||
+                !(value.EndsWith('Z') || value[^6] is '+' or '-' && value[^3] == ':') ||
+                !reader.TryGetDateTimeOffset(out var timestamp))
+                throw new JsonException("Use an RFC 3339 timestamp with an explicit timezone.");
+            return timestamp.UtcDateTime;
+        }
+
+        public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options)
+        {
+            // SQL Server datetime2 and some module projections have no Kind. Their values are stored in UTC.
+            var utc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            writer.WriteStringValue(utc);
+        }
     }
 
     private sealed class WholeNumberString : JsonConverter<long>

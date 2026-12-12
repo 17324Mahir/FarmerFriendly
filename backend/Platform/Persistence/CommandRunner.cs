@@ -6,6 +6,8 @@ using HarvestBridge.Api.Platform.Http;
 using HarvestBridge.Api.Platform.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HarvestBridge.Api.Platform.Persistence;
 
@@ -80,8 +82,7 @@ internal sealed class CommandRunner(IServiceScopeFactory scopes) : ICommandRunne
         await authorize(scope, ct);
         if (key.HasValue)
         {
-            var saved = await db.Set<CommandResult>().SingleOrDefaultAsync(c =>
-                c.CooperativeId == actor.CooperativeId && c.SubmissionKey == key.Value, ct);
+            var saved = await FindCommandResultAsync(db, actor.CooperativeId, key.Value, ct);
             if (saved is not null)
             {
                 if (saved.ActorId != actor.UserId || saved.Operation != operation || saved.TargetId != target ||
@@ -108,6 +109,21 @@ internal sealed class CommandRunner(IServiceScopeFactory scopes) : ICommandRunne
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return result;
+    }
+
+    private static Task<CommandResult?> FindCommandResultAsync(HarvestBridgeDbContext db, int cooperativeId,
+        Guid key, CancellationToken ct)
+    {
+        var results = db.Set<CommandResult>();
+        if (!db.Database.IsSqlServer())
+            return results.SingleOrDefaultAsync(c => c.CooperativeId == cooperativeId && c.SubmissionKey == key, ct);
+
+        // The transaction-owned application lock serializes this exact key. Avoid locking the index
+        // gap for an absent result, which can block unrelated keys while their commands hold other locks.
+        var entity = db.Model.FindEntityType(typeof(CommandResult))!;
+        var table = db.GetService<ISqlGenerationHelper>().DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
+        var statement = $"SELECT * FROM {table} WITH (READCOMMITTEDLOCK) WHERE [CooperativeId] = {{0}} AND [SubmissionKey] = {{1}}";
+        return results.FromSqlRaw(statement, cooperativeId, key).SingleOrDefaultAsync(ct);
     }
 
     private static bool IsRetryable(Exception error)

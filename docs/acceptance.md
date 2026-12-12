@@ -13,6 +13,17 @@ Mahir runs the pooled-order demonstration against the integrated ASP.NET Core AP
 
 The integrated Appendix A run, the full 36-case authorization matrix and the team load targets below remain open until the owner modules are available.
 
+## Windows SQL Server verification · 13 December 2026
+
+| Check | Observed result |
+| --- | --- |
+| Course database | SQL Server 2022 Developer Edition (64-bit), version `16.0.4255.1`, on Azure Windows Server. Both EF migrations applied and created 18 Identity and Sales tables. |
+| Connection | The local API returned HTTP 200 for readiness using the VM's runtime login over SSH with strict SQL encryption. A different pinned certificate caused the readiness check to return HTTP 503. |
+| Schema upgrade | A separate database started with the Identity migration. Upgrading to the current schema preserved the synthetic coordinator's password and role, and readiness changed from 503 to 200. |
+| SQL Server confirmation | With module fixtures, one trial of 50 simultaneous confirmations passed after removing index gap locks from the per-key replay lookup. Ten orders committed and forty received a stock conflict. Four transient timeouts recovered on retry. Duplicate-key replay and the dispatch/cancel race also passed. |
+
+The 100-trial pilot run and the tests against the integrated partner modules remain open. [Reproduce the SQL Server tests](postman/README.md#automated-evidence)
+
 ## Reproduce the Appendix A order
 
 1. **Rafayet** publishes three lots of grade-A tomatoes at BDT 100/kg. Two buyers request 500 kg and 300 kg for the same destination and compatible delivery windows. A request may reference one or more listings. At this point all 900 kg and the full trip capacity remain available.

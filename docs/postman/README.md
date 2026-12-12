@@ -29,10 +29,22 @@ Verified with Newman 6.2.3. Cancellation ran 51 HTTP requests and 84 assertions.
 dotnet test HarvestBridge.slnx
 ```
 
-The sales tests exercise the real HTTP, session, CSRF, authorization, pricing and transaction code with synthetic participants. SQLite keeps the default suite isolated. To run these cases and a concurrent replay/dispatch race on SQL Server, supply `HARVESTBRIDGE_TEST_SQLSERVER` locally with an encrypted connection to an existing development database. The test identity needs permission to create schemas and tables. Run the integration tests from the repository root.
+The sales tests exercise the real HTTP, session, CSRF, authorization, pricing and transaction code with synthetic participants. SQLite keeps the default suite isolated. To run these cases and a concurrent replay/dispatch race on SQL Server, set `HARVESTBRIDGE_TEST_SQLSERVER` locally to an encrypted connection to a dedicated test database. The test identity needs permission to create schemas and tables. Run the integration tests from the repository root.
 
 ```sh
 dotnet test HarvestBridge.slnx --filter 'FullyQualifiedName~SalesWorkflowTests|FullyQualifiedName~SqlServerReplayTests'
 ```
 
-Each SQL test creates a fresh `hbtest_<GUID>` schema for its Identity, Sales and fixture tables. Teardown removes that schema and its objects. The suite does not apply EF migrations to the development schemas. After an interrupted test process, its generated schema may remain for inspection.
+Each workflow test creates a fresh `hbtest_<GUID>` schema for its Identity, Sales and fixture tables. Teardown removes that schema and its objects. After an interrupted test process, its generated schema may remain for inspection.
+
+With the same workflow test connection, run the shared-stock contention case. It defaults to one trial of 50 simultaneous confirmations. Set `HARVESTBRIDGE_CONTENTION_TRIALS` to `100` for the pilot acceptance run. The test checks that each trial commits ten orders, rejects forty and accounts for all 1,000 kg.
+
+```sh
+HARVESTBRIDGE_CONTENTION_TRIALS=100 dotnet test HarvestBridge.slnx --filter FullyQualifiedName~SqlServerContentionTests
+```
+
+To verify the shipped EF migrations, create a separate empty database named `HarvestBridge_MigrationTest_<suffix>`. Set `HARVESTBRIDGE_MIGRATION_TEST_SQLSERVER` in the test process to a connection with database-owner permissions on that disposable database. This test applies the Identity migration, inserts a synthetic coordinator, applies the current migrations and checks the account and readiness endpoint. It leaves the resulting schema and synthetic row for inspection. Use a fresh test database for each run.
+
+```sh
+dotnet test HarvestBridge.slnx --filter FullyQualifiedName~SqlServerMigrationTests
+```

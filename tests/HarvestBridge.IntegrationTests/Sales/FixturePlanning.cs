@@ -11,7 +11,11 @@ internal sealed partial class FixtureModules : ISalesMarketplace, ISalesLogistic
 {
     internal static readonly DateTime Pickup = new(2030, 11, 29, 4, 0, 0, DateTimeKind.Utc);
     internal static readonly DateTime Delivery = new(2030, 12, 1, 6, 0, 0, DateTimeKind.Utc);
-    private const string Destination = "Dhaka wholesale market";
+    internal const string Destination = "Dhaka wholesale market";
+    internal const long FirstContentionRequest = 1001;
+    internal const long FirstContentionFare = 2001;
+    internal const long ContentionTrip = 22;
+    internal const int ContentionCount = 50;
     internal static byte[] Version(int revision) => BitConverter.GetBytes((long)revision);
 
     internal static async Task Seed(HarvestBridgeDbContext db, IReadOnlyDictionary<string, int> users)
@@ -65,7 +69,8 @@ internal sealed partial class FixtureModules : ISalesMarketplace, ISalesLogistic
 
     public async Task<RequestFacts?> RequestAsync(SalesScope scope, long id, CancellationToken ct)
     {
-        if (id is not (101 or 102)) return null;
+        if (id is not (101 or 102) && (id < FirstContentionRequest || id >= FirstContentionRequest + ContentionCount))
+            return null;
         var row = await ResourceAsync(scope.Db, id, ct);
         if (row is null) return null;
         return new(id, 1, row.OwnerId, row.AssignedTo, 1, 2, row.Grams, Destination,
@@ -98,14 +103,20 @@ internal sealed partial class FixtureModules : ISalesMarketplace, ISalesLogistic
 
     public async Task<TripFacts?> TripAsync(SalesScope scope, long id, CancellationToken ct)
     {
-        if (id != AppendixA.Trip) return null;
+        if (id is not (AppendixA.Trip or ContentionTrip)) return null;
         var row = await ResourceAsync(scope.Db, id, ct);
         return row is null ? null : new(id, 1, row.OwnerId, Destination, Pickup, Pickup.AddHours(2),
             Delivery, Delivery.AddHours(2), row.Grams, row.Crates, row.Fare, row.State);
     }
 
-    public Task<FareFacts?> LatestFareAsync(SalesScope scope, long planId, long tripId, CancellationToken ct) =>
-        Task.FromResult<FareFacts?>(tripId == AppendixA.Trip ? new(AppendixA.Fare + planId - 1, planId, tripId, 4_000m) : null);
+    public async Task<FareFacts?> LatestFareAsync(SalesScope scope, long planId, long tripId, CancellationToken ct)
+    {
+        if (tripId == AppendixA.Trip)
+            return new(AppendixA.Fare + planId - 1, planId, tripId, 4_000m);
+        if (tripId != ContentionTrip) return null;
+        var fare = await ResourceAsync(scope.Db, FirstContentionFare + planId - 1, ct);
+        return fare is { State: "Approved" } ? new(fare.Id, planId, tripId, fare.Fare) : null;
+    }
 
     public async Task<BayDayFacts?> BayDayAsync(SalesScope scope, long id, LotFacts lot, CancellationToken ct)
     {
