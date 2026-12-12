@@ -27,7 +27,7 @@ See the [architecture](architecture.md), [database design](database-and-confirma
 | StorageOperator | `logistics.Bays`, `logistics.HandlingEvents` | Bay access follows `ProviderStaff`. `ActorId` records intake or release. |
 | Driver | `logistics.Trips`, `tracking.Sessions` | `DriverId` links both records. |
 
-If the requirement is assessed per team member, Mahir owns `Plans` and `QuoteVersions`, Rafayet owns `Lots` and `Requests`, Ahnaf owns `Trips` and `Bays`, and Chinmay owns `Payments` and `Receipts`. See the [module handoffs](team-workflow.md#first-assignments) for ownership and test evidence.
+If the requirement is assessed per team member, Mahir owns `Plans` and `QuoteVersions`, Rafayet owns `Lots` and `Requests`, Ahnaf owns `Trips` and `Bays`, and Chinmay owns `Payments` and `Receipts`. See the [module handoffs](team-workflow.md#next-work-by-owner) for ownership and test evidence.
 
 ## Postman coverage
 

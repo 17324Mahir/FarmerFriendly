@@ -1,15 +1,68 @@
 # Team workflow and integration order
 
-Mahir is the final reviewer and the only team member who merges into `main`. The three feature owners push branches to this repository and open pull requests. Send teammates the repository README so each person can find their own instructions, table definitions and acceptance cases.
+Use `Mahir` as the integration branch. It contains the shared API, frontend and the applied Identity, Sales and Settlement migrations. Start feature work there and open pull requests back into `Mahir`. Mahir reviews shared code and handles the final merge into `main`. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
 
-## First assignments
+## Quick start
 
-| Owner | First PR | Next working slice | Evidence for Mahir |
-| --- | --- | --- | --- |
-| Mahir | Foundation with .NET 10 host, shared actor/policies, Identity, one DB context, transaction runner, HTTP conventions, portal shell and role fixtures | Request assignment, plan and versioned quotes, buyer consent, atomic confirmation/cancel, dashboard and final integration | Real SQL Server migrations, 36 authorization denials, retries, capacity race and Appendix A end to end |
-| Rafayet | Marketplace mappings, Builder, lot search and buyer request contract fixtures | Farmer and buyer screens, request revisions and the stock adapter Mahir calls during confirmation/cancellation | Stock edits versus sales, no reservation on request, sold-out display, catalogue timing |
-| Ahnaf | Logistics/tracking mappings, trip, fare, bay availability and reservation contract fixtures | Storage profiles and operator handoffs, driver session and coordinator-only map | Last-day rollback, multi-buyer capacity, custody race, stale fix and recovery probe |
-| Chinmay | Settlement mappings, settlement calculator and advance-gate/dispatch fixtures | Payment evidence, buyer receiving, credits/refunds, disputes and immutable HTML/CSV exports | Collection gating, duplicate evidence, partial receipt, refund race and export figures/load |
+### Work in a branch
+
+For a fresh clone, choose the branch name for your work from the table below. This example starts Rafayet’s Marketplace work.
+
+```sh
+git clone https://github.com/17324Mahir/FarmerFriendly.git
+cd FarmerFriendly
+git fetch origin
+git switch -c feature/rafayet-marketplace origin/Mahir
+```
+
+| Owner | Feature branch | Open first |
+| --- | --- | --- |
+| Rafayet | `feature/rafayet-marketplace` | [Marketplace guide](marketplace.md) |
+| Ahnaf | `feature/ahnaf-logistics` | [Logistics and Tracking guide](logistics.md) |
+| Chinmay | `feature/chinmay-settlement-followup` | [Settlement follow-up](settlement.md#start-here) |
+
+If you already have a feature branch based on `Mahir`, fetch and merge `origin/Mahir` into that branch. If you have a standalone prototype, start from `origin/Mahir` and bring the relevant module files into the shared solution. The [Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1) shows how to carry over prototype code.
+
+### Run the tests and the app
+
+Install the [.NET SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) pinned in [`global.json`](../global.json), then run the following from the repo root. The default tests use isolated fixtures and can run while the shared VM is offline.
+
+```sh
+dotnet tool restore
+dotnet restore HarvestBridge.slnx
+dotnet test HarvestBridge.slnx
+```
+
+To use the live development database, send Mahir your name, current public IPv4 address and SSH public key from the `.pub` file. He will set up your tunnel access and individual SQL login. Follow [connect from your computer](windows-sql-server.md#connect-from-each-teammates-computer) to verify the server fingerprint and set `ConnectionStrings:HarvestBridge` in your local .NET User Secrets. The team VM normally runs **8:00 pm–6:00 am Dhaka time** through the night starting December 31.
+
+```sh
+dotnet dev-certs https --trust
+dotnet run --project backend --launch-profile https
+```
+
+Open [API readiness](https://localhost:7062/api/v1/health/ready). HTTP 200 confirms the connection and required migrations. If it returns 503, check that the VM and SSH tunnel are running and that your API checkout matches the shared schema. If readiness works and a particular route returns `module_unavailable`, check which adapter that workflow needs. The [local OpenAPI document](https://localhost:7062/openapi/v1.json) lists the routes currently registered in the development host.
+
+The existing portal runs at [localhost:3000](http://localhost:3000). Use the [portal setup and role previews](../README.md#run-the-portal-locally) to see the screens and request fields for your module. The previews use sample data and work offline.
+
+### Follow the shared backend patterns
+
+| When you add… | Use this existing pattern |
+| --- | --- |
+| A route and role check | Add a controller under `backend/Modules/<YourModule>/`. Use the existing role policies and check ownership or provider membership against the requested resource. Start with [SettlementController](../backend/Modules/Settlement/SettlementController.cs) and [ParticipantResource](../backend/Platform/Identity/ParticipantResource.cs). |
+| A model | Keep entities and EF configuration in your module. The shared host uses [HarvestBridgeDbContext](../backend/Platform/Persistence/HarvestBridgeDbContext.cs). [SettlementModel](../backend/Modules/Settlement/SettlementModel.cs) shows schema, keys and constraints. Ask Mahir to review context, migration and cross-module foreign-key changes. |
+| A write or an adapter | Use the shared [CommandRunner](../backend/Platform/Persistence/CommandRunner.cs). An adapter uses the context and open transaction it receives in `SalesScope`. The caller owns commit and retries. [OrderHandoffs](../backend/Modules/Sales/Orders/OrderHandoffs.cs) shows how the modules work together. |
+| An HTTP test | Use the host’s test accounts, session cookie and `X-CSRF-TOKEN`. Send a UUID in `Idempotency-Key` for commercial writes and pass `If-Match` when editing a versioned resource. Use the [wire types and error codes](contracts.md) and the [Postman setup](postman/README.md). |
+
+Use the shared VM for team smoke tests with synthetic records. Run destructive setup, concurrency and rollback tests in an isolated test database. Mahir reviews and applies migrations to the shared database. [SQL Server test setup](postman/README.md#automated-evidence)
+
+## Next work by owner
+
+| Owner | First change to review | Follow-up |
+| --- | --- | --- |
+| Mahir | Review Marketplace and Logistics mappings and register their adapters in the shared API. | Generate or review the next migrations, wire cross-module foreign keys and run the full Appendix A workflow when the adapters are ready. |
+| Rafayet | Publish a lot, submit a buyer request and claim it through the existing Sales route. | Add owner edits, withdrawal, cancellation and guarded stock allocations through the Sales ports. |
+| Ahnaf | Publish a trip and return its facts through `ISalesLogistics`. | Add fare approval, bay-day booking, custody and Settlement evidence. Build driver tracking after dispatch works. |
+| Chinmay | Run the merged Settlement fixture and confirm the expected receipt figures. | Connect the real dispatch/Received handoff with Ahnaf and verify that resolving a dispute or recording a payment leaves earlier exports unchanged. |
 
 ## Table ownership and dependencies
 
@@ -17,11 +70,11 @@ Each module owner writes the entity and EF Core configurations for their schema.
 
 ### Mahir — Platform, Identity and Sales
 
-Build account login and policies, coordinator assignment, plans, versioned quotations, buyer consent, confirmation, cancellation and integration tests.
+The shared host already provides account login and policies, coordinator assignment, plans, versioned quotations, buyer consent, confirmation, cancellation and integration tests.
 
 - Owns `identity`: Cooperatives, Users, Roles, UserRoles, UserClaims, RoleClaims, UserLogins and UserTokens.
 - Owns `sales`: Plans, PlanRequests, QuoteVersions, QuoteLines, QuoteStorageDays, QuoteAcceptances, Orders, OrderLines, CommandResults and PlanEvents.
-- Needs Rafayet’s Requests and Lots for quote inputs and LotAllocations for stock changes. Needs Ahnaf’s Trips, FareOffers, Bays, BayDays, StorageProfiles and reservation contracts for quotation and confirmation, plus HandlingEvents for order milestones. Needs Chinmay’s authorized settlement summary and cancellation closeout.
+- Needs Rafayet’s Requests and Lots for quote inputs and LotAllocations for stock changes. Needs Ahnaf’s Trips, FareOffers, Bays, BayDays, StorageProfiles and reservation contracts for quotation and confirmation, plus HandlingEvents for order milestones. The host already registers Settlement for order summaries and cancellation closeout.
 
 The `CoordinatorSales` migration installs Mahir’s ten sales tables after `InitialIdentity`. It enforces the relationships within Sales and Identity. At the shared database gate, add the external foreign keys once the referenced marketplace and logistics tables exist. Build that migration from the current Sales snapshot.
 
@@ -50,39 +103,35 @@ Build provider operations, fleet and fares, trip and bay-day capacity, storage a
 
 ### Chinmay — Settlement
 
-Build payment evidence, advance clearance, buyer receiving, credit and refunds, disputes and HTML/CSV receipt exports.
+Payments, advance clearance, receiving, refunds, disputes and receipt exports are merged. The shared database has the `Settlement` migration. The remaining work for live receiving is supplying dispatch and Received evidence from Logistics.
 
 - Owns `settlement`: Payments, Receipts, ReceiptLines, Disputes and Cancellations.
 - Needs Mahir’s Users, Plans, Orders and OrderLines for actor, assignment and ownership, and the frozen QuoteLines for price, terms and charges. Needs Ahnaf’s confirmed dispatched grams from HandlingEvents through the shipment milestone contract. Writes the receipt and asks Logistics to add Received in the same transaction.
 
 The [in-process contracts](contracts.md#in-process-integration) specify the shared transaction and module handoffs. The [database design](database-and-confirmation.md) links all six schema references.
 
-## Work in a branch
-
-1. Clone FarmerFriendly, fetch `origin`, and branch from the agreed integration point. For normal work this is current `main`. Suggested short-lived names include `feature/rafayet-marketplace`, `feature/ahnaf-logistics`, `feature/chinmay-settlement` and `feature/mahir-sales`. Use another named branch for each independently reviewable follow-up.
-2. Own the folders in the architecture guide plus your corresponding tests. If a feature requires another owner’s table or method, agree the input, result, invariants and fixture with them. Put contract changes in the same reviewed change set or in a small prerequisite PR. Mahir owns common authentication, startup, shared context and migration files.
-3. Push your branch and open a PR against `main` or Mahir’s announced schema integration branch during the first model assembly. Include the user story and role, routes and screens, tables/constraints touched, dependencies, test commands and actual results. For a state-changing operation include one rejection case and the database state afterward. Link the acceptance scenario you exercised.
-4. Update your branch from the current base before review. Resolve conflicts in your module and ask the other owner to review changed contracts. Mahir resolves shared startup/contract/migration conflicts and reviews the final diff. Use ordinary pushes and publish corrections to a shared branch as additional commits.
-5. Mahir merges approved PRs, runs the integrated smoke scenario and tells the remaining owners which commit contains the shared contract. Team members start the next slice from that revision. GitHub usernames for the three teammates can be added to reviewer rules when supplied.
-
-Example for Rafayet after the foundation is available, from a local clone.
+## Open your pull request
 
 ```sh
-git fetch origin
-git switch -c feature/rafayet-marketplace origin/main
-# Implement the marketplace slice, run its tests and commit the intended changes.
-git push -u origin feature/rafayet-marketplace
+git push -u origin HEAD
 ```
 
-Open the PR on GitHub, select the agreed base, and request Mahir’s review. Ahnaf and Chinmay use the same sequence with their branch names.
+On GitHub select `Mahir` as the base and request Mahir’s review. Keep the PR to one testable change. Include the following in its description.
+
+- The role, user action and route or screen you worked on.
+- Changed tables, interfaces and any data needed to run the example.
+- The test command and actual results for a successful action and a rejected action. For writes, show what changed or stayed intact in the database.
+- Dependencies that still use a fixture and the relevant [acceptance scenario](acceptance.md).
+
+If another owner’s contract needs to change, show the change in the same PR and ask that owner to review it. Mahir coordinates shared startup and migration changes, then reruns the affected integration tests.
 
 ## Merge sequence and migration ownership
 
 | Gate | What can proceed together | Mahir’s integration action |
 | --- | --- | --- |
-| 1 · Foundation | Agree wire types, public ports, role names, policy fixture, SQL types and Acceptance Appendix A. Feature owners can write unit tests and module mappings against these contracts. | Merge host, authenticated actor, API conventions and an initial Identity migration. Pin the .NET 10 toolchain and matching EF Core SQL Server/design/CLI versions. Publish local setup and working test entry points with the scaffold. |
-| 2 · Shared database | Each owner submits a small mapping PR for their tables and supplies test data. Mahir contributes Sales mappings. Scalar foreign keys and module-owned configurations keep feature branches independent. | Assemble the reviewed model PRs on `integration/initial-schema`. Wire cross-module FKs, alternate keys and indexes with all entity types present. Generate **one** integrated domain migration and snapshot, and review it with the owners before merging. |
-| 3 · Independent features | Rafayet implements marketplace, Ahnaf implements logistics, Chinmay implements settlement. Use the merged physical model and contract fixtures. Sales quotation and acceptance can proceed against the fixtures. | Merge each module with its real adapter and policy tests. Bind the transaction runner to the real adapters only once their implementations are ready. |
+| 1 · Foundation in place | Identity, Sales and Settlement migrations are applied. Use the pinned tools, shared contracts and existing test fixtures. | Maintain the common host, shared database and test commands. |
+| 2 · Add Marketplace and Logistics schemas | Each owner submits a focused mapping change and synthetic test data. Module-owned configurations keep work reviewable. | Add cross-module foreign keys, alternate keys and indexes once the target tables exist. Generate the shared migration from the current snapshot. |
+| 3 · Connect live features | Rafayet implements Marketplace and Ahnaf implements Logistics and Tracking. Chinmay tests the merged Settlement workflow with the live Logistics adapter. | Review and register real adapters with their authorization, reservation and transaction tests. |
 | 4 · Full shipment | Owners jointly exercise advance clearance, collection/storage, dispatch, receipt and refunds. Ahnaf and Chinmay can finish tracking and export views in parallel. | Merge confirmation/cancellation, run the real SQL Server races and all Appendix A operations through HTTP, then integrate the portal views. |
 
 For gate 2, create parent tables and unique targets first, then add the cross-module FKs when all targets exist. This handles Sales plans → Logistics trips and Logistics fare approvals → Sales plans. Use `NO ACTION` on commercial links. Before merging a schema change, Mahir applies the migration to an empty database and a copy of the previous schema with representative seed data. Check alternate keys, filtered indexes, FKs and constraints in SQL Server. Each later model PR describes the required change and backfill. Mahir generates a migration from the latest integrated snapshot, verifies it, and commits it with the model before release.
@@ -94,13 +143,5 @@ For gate 2, create parent tables and unique targets first, then add the cross-mo
 * Capacity, concurrency, unique-key and financial changes run against SQL Server. Bring a short reproducible before/after example to review. Use fake adapters for isolated domain tests.
 * Deployment secrets, real coordinates, payment evidence and real user records stay outside fixtures and PRs. Verify the portal path and API response using synthetic accounts.
 * Mahir checks compatibility with already merged branches, reviews generated SQL and reruns the end-to-end tests for affected handoffs. The performance and recovery workloads are pilot acceptance gates. Record their measured results on the integrated deployment.
-
-The foundation PR should make these verification commands usable from the repository root. Supply the local SQL Server connection using development secrets and provision a disposable test database before running integration tests.
-
-```sh
-dotnet restore HarvestBridge.slnx
-dotnet build HarvestBridge.slnx --no-restore
-dotnet test HarvestBridge.slnx --no-build
-```
 
 [Folder ownership and access](architecture.md) · [Integration contracts](contracts.md) · [Demonstration and quality targets](acceptance.md)

@@ -4,6 +4,10 @@ HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce 
 
 **Backend status.** The API supports accounts, shipment planning, quotes, orders and settlement. The EF migrations create the Identity, Sales and Settlement schemas on SQL Server. The settlement module records payment evidence, issues immutable receipts and exports HTML and CSV. Workflow tests supply synthetic Marketplace and Logistics records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
 
+## Start here if you’re on the team
+
+Create your feature branch from `origin/Mahir` and target `Mahir` in your pull request. Follow the [team quick start](docs/team-workflow.md#quick-start) to run the existing tests, connect to the shared SQL Server and find the implementation guide for your module.
+
 ## Run the backend
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) at the version in `global.json` or a later patch in its feature band. From the repository root, restore the pinned EF tool and run the backend tests.
@@ -76,9 +80,9 @@ The coordinator records any required produce or freight advance before collectio
 | Member | Build and deliver | Start here |
 | --- | --- | --- |
 | **Mahir · integrator** | Shared host and database migrations, all login and authorization, coordinator planning, versioned quotes, confirmations, cancellations, cross-module testing and final merges | [Platform and access](docs/architecture.md) · [Coordinator and database design](docs/database-and-confirmation.md) |
-| **Rafayet · marketplace** | Crop catalogue, farmer listings and terms, private buyer requests and stock allocation operations | [Marketplace handoff](docs/marketplace.md) |
-| **Ahnaf · logistics** | Provider capacity, fare offers, pooled transport, storage, operator milestones and private driver tracking | [Logistics handoff](docs/logistics.md) |
-| **Chinmay · settlement** | Advance and delivery payments, collection clearance, buyer receiving, credits, disputes and HTML/CSV receipts | [Settlement handoff](docs/settlement.md) |
+| **Rafayet · marketplace** | Implement lots and buyer requests, then connect claims and stock allocation to Sales. | [Marketplace implementation guide](docs/marketplace.md) |
+| **Ahnaf · logistics** | Implement provider, trip and bay-day operations, then connect reservations, physical handoffs and driver tracking. | [Logistics implementation guide](docs/logistics.md) |
+| **Chinmay · settlement** | Verify the merged payments, receipts and exports with Ahnaf’s live dispatch and receiving adapter. | [Settlement follow-up](docs/settlement.md#start-here) |
 
 ## Team references
 

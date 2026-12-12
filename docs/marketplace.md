@@ -2,7 +2,20 @@
 
 A farmer can publish 400 kg of grade-A tomatoes, change the unsold offer and choose the payment term. A buyer can request 500 kg, optionally naming that post and others. Sending the request leaves all 400 kg available. When the assigned coordinator confirms a plan, **the quantity allocated across all of its lines leaves the catalogue in the same SQL transaction as the orders and transport bookings**.
 
-Rafayet owns the farmer listing form, buyer catalogue and request screens, the API handlers behind them, the `market` schema, and its allocation adapter. Mahir supplies the authenticated actor, assignment policy, quotation service and transaction coordinator. Ahnaf records physical collection. Chinmay values receipts using the confirmed terms.
+Rafayet owns the farmer listings, buyer catalogue and requests, the `market` schema, and the allocation adapter. The [portal screens](../frontend/src/features/marketplace/Market.tsx) and [Sales claim endpoint](../backend/Modules/Sales/Planning/PlanningController.cs) already exist on `Mahir`. The Marketplace backend still needs implementation. Mahir supplies Identity, resource policies and the shared transaction. Ahnaf records physical collection. Settlement uses the confirmed terms.
+
+## First PR from `Mahir`
+
+Follow the [developer setup and branch workflow](team-workflow.md). Make the first PR demonstrate one farmer publishing a lot, one buyer requesting it, and one coordinator claiming the request. That flow works with the existing Sales claim endpoint and can be tested before Logistics is ready.
+
+1. **Set up the Marketplace model.** Put entities, EF configurations, services and API controllers under a new `backend/Modules/Marketplace/` folder in the existing API project. Start with Crops, Grades, Lots, Requests and RequestLotRefs. Add a `HarvestLotBuilder` to validate stock, crop/grade, price, payment term and pickup window before publication. Add tests under `tests/HarvestBridge.IntegrationTests/Marketplace/`. Coordinate registration in the [shared context](../backend/Platform/Persistence/HarvestBridgeDbContext.cs) and shared migrations with Mahir.
+2. **Publish and read a lot.** Implement `POST /api/v1/lots`, public `GET /api/v1/lots`, and owner `GET /api/v1/farmers/{farmerId}/lots`. Derive the farmer and cooperative from the session. Use `ParticipantResource.Farmer` from the [shared resource policy](../backend/Platform/Identity/ParticipantResource.cs) on owner routes. Keep pickup directions and packing notes in the owner view. Include the current rowversion as a quoted ETag header in single-item owner responses and as `etag` in each owner list item.
+3. **Submit and claim a request.** Implement `POST /api/v1/requests`, `GET /api/v1/requests`, and `GET /api/v1/requests/{requestId}`. Test that submitting a request leaves the lot balance unchanged. A buyer gets their own details. A coordinator gets the cooperative's unassigned queue summaries and their own assigned details. Put an item `etag` on each claimable row for the portal's `If-Match` header. Register `ISalesMarketplace` as a scoped service and reuse Sales' existing `POST /api/v1/requests/{id}/claim` endpoint.
+4. **Finish owner edits before booking stock.** Wire the edit, withdraw and cancel routes below, including the [linked owner paths](contracts.md#accounts-and-coordinator-endpoints). Verify the parent-child relationship on linked routes before applying the owner policy. Then add LotAllocations and implement `IMarketplaceOrderAllocation` for confirmation and cancellation.
+
+### Match the portal payload
+
+The [existing screens](../frontend/src/features/marketplace/Market.tsx) already send `availableG`, `pricePerKg`, `paymentTerm`, `advancePercent`, `pickupPoint`, `pickupStartUtc`, `pickupEndUtc` and optional `packingDetails` with crop and grade IDs. A request uses `requestedG`, `destination`, `deliveryStartUtc`, `deliveryEndUtc`, optional `storageFrom` and `storageUntil`, and a `lotIds` array. Wrap list responses in `{ "items": [], "nextCursor": null }`. Return `lotId` or `requestId` as a digit string and `assignedCoordinatorId` as a nullable number in the coordinator queue. Render the existing screens using synthetic sample data through **Explore workspaces** while the backend is in development.
 
 ## SQL Server tables
 
@@ -41,18 +54,28 @@ For a request with no preferred lot, accept an empty `lotIds` array. At quote ti
 
 ## Calls across modules
 
+Implement the [Sales planning interface](../backend/Modules/Sales/Planning/PlanningPorts.cs) and [allocation interface](../backend/Modules/Sales/Orders/ModuleOrderContracts.cs) as written. The [planning fixture](../tests/HarvestBridge.IntegrationTests/Sales/FixturePlanning.cs) and [allocation fixture](../tests/HarvestBridge.IntegrationTests/Sales/FixtureOrders.cs) show the facts and side effects that Sales expects. They provide synthetic records in tests.
+
 | Consumer → Marketplace | Contract and obligation |
 | --- | --- |
-| Sales quotation | `GetRequestForQuote(requestId,actor)` returns buyer, assigned coordinator, status, revision, crop/grade, destination, dates and grams. `GetOffer(lotId)` returns farmer ID, commercial revision, current quantity, pricing/terms, crop/grade and pickup details. Sales copies accepted commercial facts into immutable quote and order lines. |
-| Mahir's assignment handler | `AssignCoordinator(requestId,coordinatorId,expectedVersion,tx)` verifies Open status, cooperative membership and authorized actor. A reassignment increments the revision and invalidates outstanding versions. |
-| Sales confirmation | `LockAndCheckRequests(...,tx)` verifies Open requests and expected revisions. `LockAndCheckLots(...,tx)` groups all demand for each lot, locks lots in increasing ID order and validates revision, publication, compatibility and aggregate available grams. After order-line IDs exist, `ReserveLots(lines,tx)` decrements each balance once and inserts allocations. `FulfilRequests(...,tx)` marks the sources Fulfilled. A failure propagates to the transaction owner. |
-| Logistics / sales cancellation | `MarkCollected(orderLineId,tx)` changes Reserved → Collected at a verified pickup. `ReleaseUnused(orderLineId,tx)` changes Reserved → Released and restores grams once. `ReturnCustody(orderLineId,tx)` changes Collected → Returned and restores grams only on a verified physical return to the farmer during a pending pre-dispatch cancellation. Verify the line has no dispatch event under the plan lock. Ordinary receiving consumes collected produce without restocking. Replays of the recorded transition leave stock unchanged. |
+| Sales quotation | `RequestAsync` returns `RequestFacts` with ownership, assignment, status, revision, crop/grade, destination, dates and grams. `LotAsync` returns `LotFacts` with the supplier, commercial revision, current grams, terms and pickup details. Return null for a missing row. Sales copies accepted terms into immutable quote lines. |
+| Sales request claim | `ClaimAsync` conditionally updates the open, unassigned request for the supplied cooperative and rowversion. Return the stored assignment, revision and new rowversion. Sales has already authorized the coordinator and checked the ETag. |
+| Sales confirmation | `LockRequestsAndLotsAsync` locks requests and then lots in the supplied order until commit. Sales checks the current revisions, compatibility and aggregate capacity under those locks. `ReserveLotsAsync` decrements available grams and creates allocations using the new Sales order-line IDs. `FulfilRequestsAsync` marks the related requests Fulfilled. |
+| Sales cancellation | `LockStockForReleaseAsync` locks the relevant lots in lot ID order before Logistics locks the trip and days. `ReleaseUnusedStockAsync` changes Reserved → Released once, restores the allocated grams and returns the actual grams restored. |
+| Logistics custody | Agree the collection and return operations with Ahnaf. On verified pickup, change Reserved → Collected. A verified physical return to the farmer before dispatch changes Collected → Returned and restores grams once. Receiving consumes collected produce. |
 
 Pass the caller's open unit of work to all mutation ports. Lock the plan first for collection, cancellation and physical returns. Apply the recorded `AllocatedG` on release or return and require an exact prior-state match in the same transaction as the balance change. This limits each line’s release to the grams it originally reserved. Use the shared lock order for all resources. A competing farmer edit uses a single conditional update on lot ID and rowversion. Whichever write commits second must reread the lot or fail its capacity/version check. Expose allocation mutations only through in-process ports.
 
 ## Implementation sequence and evidence
 
-1. Build the crop/grade seeds and EF mappings, then a `HarvestLotBuilder` producing an immutable validated draft. Give publication, catalogue search and credential handling separate responsibilities. Deliver the farmer form with matching client-side validation and server validation tests.
-2. Add buyer search and request screens. Test payment percentages at 0, above 100, exactly 100 and null, mismatched grade/crop, duplicate references, inverted date pairs and 400 kg → 400,000 g. Verify requests leave the lot balance unchanged.
-3. Publish the contract DTOs with Mahir. Demonstrate a changed offer term or amended request invalidates the earlier version. A separate 1 kg sale that leaves enough inventory can still satisfy an otherwise current quote. A withdrawn lot cannot be confirmed.
-4. Run real SQL Server tests for two orders against one lot, one pooled plan with two lines using the same lot, an edit racing confirmation, and repeated release of a withdrawn lot. Check the surviving stock, allocation rows and request status after rollback. Include permission results and the measured catalogue workload in the PR. [Acceptance cases](acceptance.md)
+Use the [Sales workflow fixture](../tests/HarvestBridge.IntegrationTests/Sales/SalesWorkflowTests.cs) as a starting point for confirmation and cancellation coverage. Existing tests run against synthetic Marketplace data. Use your real Marketplace registration when adding your HTTP tests and keep the Logistics fixture for any missing dependency.
+
+```sh
+dotnet test HarvestBridge.slnx --filter FullyQualifiedName~SalesWorkflowTests
+```
+
+Include these checks in the PR.
+
+- **Publication and access.** Publish 400 kg and verify the API shows `"400000"`. Check payment percentages at 0, above 100, exactly 100 and null. Verify a different farmer cannot edit the lot, including by using the linked farmer route. Verify a stale edit returns 412.
+- **Requests and quotes.** Submit a request and confirm the stock remains `"400000"`. Check invalid crop/grade pairs, duplicate references and inverted dates. A change to terms or a request revision invalidates its old quote. A stock-only sale can still permit confirmation if there are enough grams. A withdrawn lot cannot be confirmed.
+- **Booking and return.** On a [disposable SQL Server database](postman/README.md#automated-evidence), race an edit with confirmation and test two orders drawing on the same lot. Check stock, allocation rows and request status after a rollback. Repeat release of a withdrawn lot and verify only its hidden balance changes once. Include permission and catalogue workload results when available. [Acceptance cases](acceptance.md)

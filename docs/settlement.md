@@ -2,6 +2,22 @@
 
 A buyer may receive less produce than the truck dispatched, or reject some delivered produce. Record those quantities separately for each source line. Price the accepted grams at the confirmed price. Keep the agreed freight and storage charges, and credit the payments actually recorded. Chinmay owns these rules, the buyer's receiving screen, the coordinator's payment/dispute screens, and HTML and CSV receipt exports.
 
+## Start here
+
+Settlement is already part of the shared ASP.NET Core backend on `Mahir`. The merged work includes Chinmay's receipt calculations and exports, and the `Settlement` migration created all five tables on the shared SQL Server. Work from `origin/Mahir` and make changes in the existing module. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
+
+| If you need to change | Start in |
+| --- | --- |
+| Payment validation, receiving or disputes | [SettlementController.cs](../backend/Modules/Settlement/SettlementController.cs) and the handlers it calls |
+| Receipt math or document layout | [ReceiptPricing.cs](../backend/Modules/Settlement/ReceiptPricing.cs) and [Exports](../backend/Modules/Settlement/Exports) |
+| Current balance, cancellation credit or pickup clearance | [SettlementLedger.cs](../backend/Modules/Settlement/SettlementLedger.cs) |
+| Buyer and coordinator forms | [Settlement.tsx](../frontend/src/features/settlement/Settlement.tsx) |
+| Persistence or integration tests | [SettlementModel.cs](../backend/Modules/Settlement/SettlementModel.cs) and [SettlementWorkflowTests.cs](../tests/HarvestBridge.IntegrationTests/Sales/SettlementWorkflowTests.cs) |
+
+1. Run the [settlement fixture tests](#test-the-integration) before changing a handler. They exercise the real login, Sales and Settlement modules with test-only Marketplace and Logistics adapters.
+2. Work with Ahnaf on the [shipment evidence handoff](#transactions-and-integration). For a confirmed order, live receiving needs Logistics to provide each line's actual dispatch weight and record `Received`. The shared API and tables are ready for that connection.
+3. Re-run the same workflow with both real modules when they are connected. Follow the [team pull request process](team-workflow.md#open-your-pull-request) and include your test results and the change in order state or balance.
+
 ## Money and quantity rules
 
 For each confirmed line, read the immutable order snapshot from Mahir. Calculate the quoted produce value from booked grams × price per kg ÷ 1,000. Use decimal arithmetic and round to the nearest BDT 0.01 per line, with midpoint values rounded away from zero. Sum the rounded line amounts. Use the quote's stored freight and storage shares, including its rounding adjustments.
@@ -37,7 +53,7 @@ Every path starts with `/api/v1`. Apply the authenticated buyer's order ownershi
 | Method and path | Actor and request | Success and retries |
 | --- | --- | --- |
 | `POST /orders/{orderId}/payments` | Assigned Coordinator supplies `kind,method,reference,amount,occurredAtUtc` and `orderLineId` for an advance. Require a traceable cash voucher or transfer reference. | 201 with evidence ID and balance. Identical reference and business payload return the original payment after authorization. Conflicting reuse returns 409. |
-| `GET /orders/{orderId}/settlement` | Owning Buyer or assigned Coordinator. | Show line advance obligations, recorded amounts, receipt if issued, remaining due or refundable credit. The buyer projection omits internal evidence and operator notes. |
+| `GET /orders/{orderId}/settlement` | Owning Buyer or assigned Coordinator. | Show line advance obligations, recorded amounts, receipt ID if issued, remaining due or refundable credit. The payment evidence array is visible only to the assigned coordinator. |
 | `POST /orders/{orderId}/receipts` | Owning Buyer sends every dispatched source line with `orderLineId,deliveredG,acceptedG` and optional `discrepancyNote`. Derive buyer, dispatched grams and all money server-side. | 201, receipt ID and due/credit at issue. Identical keyed replay returns the committed receipt. A different second receiving payload returns 409. |
 | `GET /orders/{orderId}/receipts/{receiptId}` | Owning Buyer or assigned Coordinator. | Saved receipt read model. |
 | `GET /orders/{orderId}/receipts/{receiptId}/exports/{format}` | Same policy as receipt read, with `html` or `csv`. | 200, UTF-8 HTML or downloadable CSV from the same saved receipt. Escape HTML and CSV fields, including spreadsheet-formula prefixes in free text. |
@@ -46,17 +62,43 @@ Every path starts with `/api/v1`. Apply the authenticated buyer's order ownershi
 
 Anonymous protected calls return 401. Forbidden role/ownership returns 403. Return 409 for an invalid transition, unpaid advance during collection, a duplicate with different facts, or a refund exceeding the current credit. For example, submit a cash `Advance` of `"4500.00"` for A's Farm 2 order line, then submit A's `"750.00"` freight advance on Farm 3 under a different reference. Each obligation uses only its own line's evidence.
 
+An example response from `GET /api/v1/orders/101/settlement` for the owning buyer after dispatch and before receipt issuance is below. Substitute IDs from the confirmed order when testing.
+
+```json
+{
+  "orderId": "101",
+  "receiptId": null,
+  "receiptIssued": false,
+  "advancesPaidBdt": "4500.00",
+  "balanceDueBdt": null,
+  "refundableCreditBdt": "0.00",
+  "lines": [
+    {
+      "orderLineId": "501",
+      "dispatchedG": "150000",
+      "advanceDueBdt": "4500.00",
+      "advancePaidBdt": "4500.00"
+    }
+  ],
+  "payments": null
+}
+```
+
+Before receipt issuance, the portal uses `lines[].dispatchedG` to open the receiving form once every line has a recorded dispatch weight. A null weight at this stage means dispatch evidence is unavailable for that line. A null `balanceDueBdt` means the invoice is pending. After issuance, use `receiptId` to read the saved amounts and fetch an export. Those amounts stay fixed while the settlement summary reflects new payments or refunds.
+
 ## Transactions and integration
 
 | Boundary | Behavior |
 | --- | --- |
-| Mahir → Settlement | Given the confirmed order/line and plan, Sales supplies order owner, assigned coordinator, source, booked net grams, payment term and required advance, frozen price and per-line shares. Request status/quote data cannot authorize money movement before commitment. |
-| Ahnaf → `IAdvanceGate.EnsureCollectable(orderLineId,tx)` | Under the shared plan lock, check active confirmed state. Sum recorded Advances for **this line**. Permit collection if the amount covers its stored advance obligation, including zero for COD. Gate and physical collection commit together. |
-| Chinmay → `IShipmentMilestones.GetDispatchFacts(orderId,tx)` | Return the actual dispatched line IDs and net grams for this buyer. Require dispatch of each active line before accepting the final receipt. Verify the input line set matches exactly. |
-| Chinmay → `IShipmentMilestones.AppendReceived(orderId,lineIds,tx)` | Insert immutable receipt header and lines and append Received milestones in one transaction. Any failed milestone insert rolls back the receipt. Allow replay to return the same receipt after commit. |
-| Mahir → `RecordCancellation(orderId,tx)` | At final pre-dispatch cancellation, lock the order and insert the cancellation record with the refundable net amount paid. The pilot waives undelivered charges on that final cancellation. Close collection/payment intake for the cancelled order, allow actual refunds against available credit, and return the existing record on replay. A dispatch-wins or custody dispute goes to the coordinator's resolution workflow. |
+| Sales → Settlement | [SettlementOrderFacts](../backend/Modules/Sales/Orders/SettlementOrderFacts.cs) supplies the owner, assigned coordinator and frozen line facts, including booked net grams, price, required advance and charges. Settlement reads this snapshot after confirmation. |
+| Logistics → `IAdvanceGate.EnsureCollectableAsync(scope, orderLineId, ct)` | Call after taking the plan lock and before writing collection. The gate checks the confirmed state and advances for that exact line, including a zero requirement for cash on delivery. Gate and collection share the transaction. |
+| Settlement → `ISettlementShipmentEvidence.GetDispatchFactsAsync(scope, orderId, ct)` | Return one `DispatchedLine` per dispatched source on the order. Each carries a Sales `OrderLineId` and verified `DispatchedG` greater than zero and at most the booked grams. The receipt endpoint waits until the entire order has evidence. |
+| Settlement → `ISettlementShipmentEvidence.AppendReceivedAsync(scope, orderId, lineIds, ct)` | Record the `Received` milestones using the supplied context and transaction. Leave the commit to the command runner. A failure rolls back the receipt and milestones together. A replay after commit returns the same receipt. |
+| Sales → `ISettlementOrders.RecordCancellationAsync(scope, orderId, actor, reason, ct)` | On final pre-dispatch cancellation, record the refundable cash already paid. Close collection and incoming payments for the cancelled order. Actual refunds may draw down the available credit. A dispatch-wins or custody dispute follows the coordinator's resolution workflow. |
 
-For payment, receipt, cancellation or refund, acquire the plan lock, then affected order rows in ascending order and reuse the host's transaction. Serialize payment and receipt so the snapshot includes exactly the evidence committed at that point. Check idempotency before applying mutable state tests after authorization. For an insert race on a normalized reference, retry the lookup in a clean transaction and compare order, line, kind, method, amount and occurrence time. A payment on another person's order must never leak through replay. Each advance voucher in the pilot covers one confirmed line. For installments, record a distinct piece of evidence for each payment. Cap incoming line advances at their confirmed obligation, accept delivery payments after receipt, and require positive available credit for a refund. An overpayment can still arise from partial acceptance or an excess delivery payment.
+See the [current Settlement interfaces](../backend/Modules/Settlement/SettlementContracts.cs) and the [test adapter](../tests/HarvestBridge.IntegrationTests/Sales/FixtureSettlementEvidence.cs). Ahnaf registers the real `ISettlementShipmentEvidence` as a scoped service and makes `Received` visible through `ILogisticsOrderAllocation.ShipmentProgressAsync`. Chinmay can then verify that the portal refreshes the order timeline and that the final receipt can complete the plan once other custody and dispute conditions are satisfied.
+
+For payment, receipt, cancellation or refund, take the plan lock first, then affected order rows in ascending order as needed. Reuse the host's transaction. The [payment handler](../backend/Modules/Settlement/SettlementPayments.cs) takes a transaction-owned SQL Server lock for the normalized reference and compares the original order, line, kind, method, amount and occurrence time after authorization. Each advance voucher covers one confirmed line. Record a distinct reference for each installment. Cap advances at the confirmed obligation and require available credit for a refund. Partial acceptance or an excess delivery payment can still create a credit.
 
 Enforce these payment transitions under the same plan and order locks.
 
@@ -74,19 +116,16 @@ Use the receipt's invoice (zero for final cancellation) to calculate live net ba
 
 ## Test the integration
 
-The API uses the shared login, `HarvestBridgeDbContext` and Sales plan transaction. The `Settlement` migration adds five tables under the `settlement` schema. Apply it through the [shared SQL Server migration process](windows-sql-server.md#apply-migrations) after the integration is merged.
-
-Run the receipt, payment, dispute and cancellation tests from the repository root.
+Run the receipt, payment, dispute and cancellation tests from the repository root. The default SQLite cases require no SQL Server login.
 
 ```sh
-dotnet test HarvestBridge.slnx --filter FullyQualifiedName~SettlementWorkflowTests
+dotnet test HarvestBridge.slnx --configuration Release --filter FullyQualifiedName~SettlementWorkflowTests
 ```
 
-The fixture confirms Sales orders and supplies dispatch and receiving evidence through the Logistics port. To run the SQL Server cases, set `HARVESTBRIDGE_TEST_SQLSERVER` to a connection to the separate workflow test database. See [SQL Server test setup](postman/README.md#automated-evidence). Live Logistics must register `ISettlementShipmentEvidence` before buyers can issue receipts.
+For SQL Server verification, set `HARVESTBRIDGE_TEST_SQLSERVER` locally to a connection to the separate workflow test database, then run the same command. The test runner creates isolated schemas and removes them afterward. See the [SQL Server test setup](postman/README.md#automated-evidence). Coordinate any future model changes with Mahir through the [shared migration process](windows-sql-server.md#apply-migrations).
 
-## Implementation sequence and evidence
+## Evidence for your next PR
 
-1. Agree on sales snapshots, both logistics ports and a minimal five-line Appendix A fixture. Build line arithmetic and discrepancy tests, including free produce, a 100% advance, zero delivered, short weight versus rejected weight and an overpayment.
-2. Write SQL mappings and transaction handlers, then the buyer receiving screen and coordinator evidence/dispute screens. Test payment replay with a changed amount, duplicate receipt, collection with a partly paid advance, two simultaneous refunds, cancellation with prior advances and a payment racing receipt issue.
-3. Implement an `AcceptanceExportCreator` with a factory method for the HTML document. Add a CSV document and creator through registration. Both consume one authorized, immutable receipt projection. Add no branching on output format to calculating or settling the invoice.
-4. Demonstrate buyer A owes BDT 43,250 and B owes BDT 28,800 at receipt in Appendix A. After recording final payment, verify that live due changes to zero and both exported receipts still match their original figures. Include per-order privacy tests, the HTML export load results, and the CSV extension regression evidence in the PR. [Acceptance cases](acceptance.md)
+- The fixture verifies BDT 43,250 and BDT 28,800 due at issue, unchanged export bytes after a later payment, denial of another buyer's order, and rollback and retry if recording a milestone fails.
+- When the real Logistics adapter is available, repeat those checks with recorded dispatch and Received milestones. Include the HTTP status and resulting balance or plan state. Show both buyers' receipt totals and verify that a later payment changes the live balance while both exports retain the original figures.
+- Use the [acceptance cases](acceptance.md) for refund races, zero delivery, privacy checks and the export load target. Report which tests used the real adapters and which used fixtures.
