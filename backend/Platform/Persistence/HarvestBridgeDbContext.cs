@@ -1,5 +1,6 @@
 using HarvestBridge.Api.Platform.Identity;
 using HarvestBridge.Api.Modules.Sales;
+using HarvestBridge.Api.Modules.Settlement;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, Identit
     {
         base.OnModelCreating(model);
         SalesModel.Configure(model, Database.IsSqlServer());
+        SettlementModel.Configure(model, Database.IsSqlServer());
 
         const string schema = "identity";
         model.Entity<Cooperative>(cooperative =>
@@ -72,22 +74,25 @@ public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, Identit
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        SetPortablePlanVersions();
+        SetPortableVersions();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        SetPortablePlanVersions();
+        SetPortableVersions();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private void SetPortablePlanVersions()
+    private void SetPortableVersions()
     {
         if (Database.IsSqlServer()) return;
         foreach (var plan in ChangeTracker.Entries<SalesPlan>().Where(e =>
             e.State is EntityState.Added or EntityState.Modified))
             plan.Property(p => p.Version).CurrentValue = System.Security.Cryptography.RandomNumberGenerator.GetBytes(8);
+        foreach (var dispute in ChangeTracker.Entries<Dispute>().Where(e =>
+            e.State is EntityState.Added or EntityState.Modified))
+            dispute.Property(d => d.Version).CurrentValue = System.Security.Cryptography.RandomNumberGenerator.GetBytes(8);
     }
 
     private static IdentityRole<int> SeedRole(int id, string name) => new()

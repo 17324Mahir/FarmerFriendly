@@ -2,7 +2,7 @@
 
 HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce from several farms and share a truck across buyers. A farmer lists a lot and its payment terms. A buyer requests a quantity and delivery window. The cooperative coordinator finds compatible lots, prices the freight and any storage, and sends each buyer their own quote. Only the assigned coordinator can turn the buyers’ acceptances into confirmed orders.
 
-**Backend status.** Mahir’s API supports accounts, request claims, plan drafting, versioned quotes, buyer consent, atomic confirmation, order reads, cancellation and evidence-backed resolutions. Two EF migrations create the Identity and Sales schemas on SQL Server. Commercial workflows use the Marketplace, Logistics and Settlement adapters described in the team handoff. The HTTP tests supply these adapters with synthetic records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
+**Backend status.** The API supports accounts, shipment planning, quotes, orders and settlement. The EF migrations create the Identity, Sales and Settlement schemas on SQL Server. The settlement module records payment evidence, issues immutable receipts and exports HTML and CSV. Workflow tests supply synthetic Marketplace and Logistics records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
 
 ## Run the backend
 
@@ -55,7 +55,7 @@ You can run the frontend alone and select a role under **Explore workspaces**. T
 | [Storage operator](http://localhost:3000/?preview=StorageOperator#storage) | Review bay capacity, expected arrivals and intake checklists. |
 | [Driver](http://localhost:3000/?preview=Driver#driving) | Review assigned trips and when location sharing is available. |
 
-**Integration status.** This branch provides the Identity and Sales APIs. Live marketplace, logistics, tracking and settlement workflows depend on the [partner modules](docs/team-workflow.md). Their frontend requests follow the [team contracts](docs/contracts.md). Verify the remaining response fields and version headers against the implementations when those modules are connected. Live views report missing services and keep sample records separate.
+**Integration status.** Live workflows require the [Marketplace and Logistics modules](docs/team-workflow.md). Settlement shares the API login and Sales order data. Receiving and advance clearance depend on Logistics for recorded dispatch, receipt and collection evidence. The team can run those paths with the [settlement integration fixture](docs/settlement.md#test-the-integration) while the real adapters are being connected.
 
 The frontend uses the Garden theme from [Hallmark](https://github.com/nutlope/hallmark) with the project's photographs. The trip map uses a simplified [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) outline stored locally.
 

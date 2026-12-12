@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using HarvestBridge.Api.Modules.Sales;
 using HarvestBridge.Api.Modules.Sales.Orders;
+using HarvestBridge.Api.Modules.Settlement;
 using HarvestBridge.Api.Platform.Http;
 using HarvestBridge.Api.Platform.Identity;
 using HarvestBridge.Api.Platform.Identity.Provisioning;
@@ -20,6 +21,7 @@ builder.Services.AddControllers().AddJsonOptions(options => ApiJson.Configure(op
 builder.Services.AddScoped<SalesScope>();
 builder.Services.AddScoped<ICommandRunner, CommandRunner>();
 builder.Services.AddSalesHandoffs();
+builder.Services.AddSettlement();
 builder.Services.AddParticipantResourceAuthorization();
 builder.Services.AddExceptionHandler<CommandExceptionHandler>();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblems.Enrich);

@@ -25,7 +25,6 @@ type Order = {
   confirmedAtUtc: string;
   state: string;
   lines: Source[];
-  milestones: { orderLineId: string; kind: string }[];
 };
 type Summary = {
   receiptId?: string;
@@ -139,11 +138,7 @@ function Payment({ order, done }: { order: Order; done: () => void }) {
 function Receiving({ order, summary, done }: { order: Order; summary: Summary; done: () => void }) {
   const lines = order.lines.map((l) => ({
     ...l,
-    dispatched:
-      summary.lines?.find((x) => x.orderLineId === l.orderLineId)?.dispatchedG ||
-      (order.milestones.some((m) => m.kind === "Dispatched" && m.orderLineId === l.orderLineId)
-        ? l.netG
-        : undefined),
+    dispatched: summary.lines?.find((x) => x.orderLineId === l.orderLineId)?.dispatchedG,
   }));
   if (!lines.length || lines.some((l) => !l.dispatched)) return <p>Receiving opens after dispatch.</p>;
   return (

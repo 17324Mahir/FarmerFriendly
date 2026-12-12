@@ -27,7 +27,7 @@ internal sealed partial class FixtureModules : ISalesMarketplace, ISalesLogistic
             CREATE TABLE FixtureBookings (
                 LineId bigint PRIMARY KEY, LotId bigint NOT NULL, OrderId bigint NOT NULL, NetG bigint NOT NULL,
                 GrossG bigint NOT NULL, Crates int NOT NULL, Freight decimal(19,2) NOT NULL,
-                State varchar(24) NOT NULL);
+                State varchar(24) NOT NULL, DispatchedG bigint NULL);
             CREATE TABLE FixtureStorageBookings (
                 LineId bigint NOT NULL, DayId bigint NOT NULL, GrossG bigint NOT NULL, Crates int NOT NULL,
                 PRIMARY KEY (LineId,DayId));

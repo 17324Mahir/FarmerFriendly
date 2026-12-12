@@ -66,6 +66,16 @@ internal sealed class SalesBrowser(HttpClient client, string csrf) : IDisposable
         return new SalesReply(result, response.Headers.ETag?.ToString(), response.StatusCode);
     }
 
+    public async Task<string> ReadDocument(string path, string mediaType, bool download)
+    {
+        using var response = await client.GetAsync(Root + path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(mediaType, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("utf-8", response.Content.Headers.ContentType?.CharSet, ignoreCase: true);
+        Assert.Equal(download, response.Content.Headers.ContentDisposition?.DispositionType == "attachment");
+        return await response.Content.ReadAsStringAsync();
+    }
+
     public void Dispose() => client.Dispose();
 }
 

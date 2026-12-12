@@ -1,5 +1,6 @@
 using HarvestBridge.Api.Modules.Sales.Contracts;
 using HarvestBridge.Api.Modules.Sales.Planning;
+using HarvestBridge.Api.Modules.Settlement;
 using HarvestBridge.Api.Platform.Identity;
 using HarvestBridge.Api.Platform.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace HarvestBridge.IntegrationTests.Sales;
 
-internal sealed class SalesApi(string? testSqlServer = null) : AccountApi
+internal sealed class SalesApi(string? testSqlServer = null, bool useRealSettlement = false) : AccountApi
 {
     private readonly IsolatedSqlServer? sql = string.IsNullOrWhiteSpace(testSqlServer) ? null : new(testSqlServer);
     public const string Password = "Sales-fixture-42!";
@@ -34,7 +35,14 @@ internal sealed class SalesApi(string? testSqlServer = null) : AccountApi
             services.AddScoped<ISalesLogistics, FixtureModules>();
             services.AddScoped<IMarketplaceOrderAllocation, FixtureModules>();
             services.AddScoped<ILogisticsOrderAllocation, FixtureModules>();
-            services.AddScoped<ISettlementOrders, FixtureModules>();
+            if (useRealSettlement)
+            {
+                services.AddSingleton<FixtureSettlementEvidence>();
+                services.AddSingleton<ISettlementShipmentEvidence>(provider =>
+                    provider.GetRequiredService<FixtureSettlementEvidence>());
+            }
+            else
+                services.AddScoped<ISettlementOrders, FixtureModules>();
         });
     }
 
