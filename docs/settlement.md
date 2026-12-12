@@ -72,6 +72,18 @@ If a receipt priced at BDT 100.00 has BDT 120.00 already paid, store BDT 20.00 c
 
 Use the receipt's invoice (zero for final cancellation) to calculate live net balance as invoice − total incoming Advances and Delivery payments + total actual Refunds. If the result is negative, expose its absolute value as refundable credit. Before receipt or cancellation, report the amount of confirmed advances paid and outstanding by line. Payment evidence is append-only. A dispute resolution records the finding and links the reader to the receipt and current balance. Record a refund only once the coordinator has evidence that money moved.
 
+## Test the integration
+
+The API uses the shared login, `HarvestBridgeDbContext` and Sales plan transaction. The `Settlement` migration adds five tables under the `settlement` schema. Apply it through the [shared SQL Server migration process](windows-sql-server.md#apply-migrations) after the integration is merged.
+
+Run the receipt, payment, dispute and cancellation tests from the repository root.
+
+```sh
+dotnet test HarvestBridge.slnx --filter FullyQualifiedName~SettlementWorkflowTests
+```
+
+The fixture confirms Sales orders and supplies dispatch and receiving evidence through the Logistics port. To run the SQL Server cases, set `HARVESTBRIDGE_TEST_SQLSERVER` to a connection to the separate workflow test database. See [SQL Server test setup](postman/README.md#automated-evidence). Live Logistics must register `ISettlementShipmentEvidence` before buyers can issue receipts.
+
 ## Implementation sequence and evidence
 
 1. Agree on sales snapshots, both logistics ports and a minimal five-line Appendix A fixture. Build line arithmetic and discrepancy tests, including free produce, a 100% advance, zero delivered, short weight versus rejected weight and an overpayment.

@@ -9,7 +9,9 @@ public sealed class SalesScope(HarvestBridgeDbContext db, IServiceProvider servi
 {
     public HarvestBridgeDbContext Db { get; } = db;
 
-    public T Port<T>() where T : class => services.GetService<T>() ??
+    public T? TryPort<T>() where T : class => services.GetService<T>();
+
+    public T Port<T>() where T : class => TryPort<T>() ??
         throw new SalesError(503, "module_unavailable", "A required module is not connected.");
 
     public async Task<SalesPlan> LockPlan(long id, CancellationToken ct)

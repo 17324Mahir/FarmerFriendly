@@ -29,9 +29,9 @@ The `CoordinatorSales` migration installs Mahir’s ten sales tables after `Init
 | --- | --- |
 | Rafayet | `ISalesMarketplace` for requests, lots and claims. `IMarketplaceOrderAllocation` for locking, reservation, fulfilment and release. |
 | Ahnaf | `ISalesLogistics` for trip, fare and bay-day facts. `ILogisticsOrderAllocation` for bookings, custody evidence and buyer-visible milestones. `IProviderStaffProvisioning` for verified operator or driver membership. |
-| Chinmay | `ISettlementOrders` for authorized settlement summaries and final cancellation records. Use the Sales settlement-order reader to obtain frozen terms inside the shared transaction. |
+| Chinmay | The shared host registers `ISettlementOrders` for settlement summaries and final cancellation records. Settlement reads frozen Sales terms inside the shared transaction. |
 
-Register adapters as scoped services. A mutation must use the supplied database context and open transaction. Sales commits after every participating module succeeds. Until a required adapter is registered, the affected command returns HTTP 503 with code `module_unavailable`. The real host never seeds demonstration inventory. [Planning ports](../backend/Modules/Sales/Planning/PlanningPorts.cs) · [Order ports](../backend/Modules/Sales/Orders/ModuleOrderContracts.cs) · [Postman and test setup](postman/README.md)
+Register adapters as scoped services. Logistics also implements `ISettlementShipmentEvidence` for actual dispatch weights and Received milestones, and calls Settlement’s `IAdvanceGate` before collection. A mutation must use the supplied database context and open transaction. Sales commits after every participating module succeeds. Until a required adapter is registered, the affected command returns HTTP 503 with code `module_unavailable`. The real host never seeds demonstration inventory. [Planning ports](../backend/Modules/Sales/Planning/PlanningPorts.cs) · [Order ports](../backend/Modules/Sales/Orders/ModuleOrderContracts.cs) · [Settlement ports](../backend/Modules/Settlement/SettlementContracts.cs) · [Postman and test setup](postman/README.md)
 
 ### Rafayet — Marketplace
 

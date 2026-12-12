@@ -100,7 +100,7 @@ internal static class SalesModel
         orderLine.HasOne(l => l.QuoteLine).WithMany().HasForeignKey(l => new { l.QuoteVersionId, l.QuoteLineId })
             .HasPrincipalKey(l => new { l.QuoteVersionId, l.Id });
         orderLine.HasIndex(l => l.QuoteLineId).IsUnique();
-        orderLine.HasIndex(l => new { l.OrderId, l.Id }).IsUnique();
+        orderLine.HasAlternateKey(l => new { l.OrderId, l.Id });
 
         var audit = model.Entity<PlanEvent>();
         audit.ToTable("PlanEvents", schema);
