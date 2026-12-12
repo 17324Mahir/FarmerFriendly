@@ -19,7 +19,7 @@ export function DraftForm({ plan, etag, command, saved }: {
       <fieldset className={s.form} disabled={command.busy}>
         <div className={s.grid}>
           <IdField label="Trip ID" value={trip} onChange={e => setTrip(e.target.value)} />
-          <Field label="Claimed request IDs" required value={requests} onChange={e => setRequests(e.target.value)} placeholder="Separate IDs with commas" />
+          <Field label="Claimed request IDs" required value={requests} onChange={e => setRequests(e.target.value)} placeholder="101, 102" />
         </div>
         {plan?.state === "Quoted" && <p className={s.hint}>Saving returns this plan to draft. Buyers must accept a new quote round.</p>}
         <div><button className={s.primary}>{plan ? "Save changes" : "Create draft"}</button></div>
@@ -32,6 +32,7 @@ export function ClaimForm({ command, onNotify }: { command: PlanCommand; onNotif
   const [id, setId] = useState("");
   const [version, setVersion] = useState("");
   return <Section title="Claim an open request">
+    <p className={s.hint}>Choose a request from the <a className={s.textButton} href="#requests">request queue</a> or enter its ID below.</p>
     <form onSubmit={e => { e.preventDefault(); void command.submit(async () => {
       const requestId = positiveId(id, "the request ID");
       const result = await command.run<{requestId: string}>(`${apiBase}/requests/${requestId}/claim`, {}, version.trim());
@@ -41,7 +42,7 @@ export function ClaimForm({ command, onNotify }: { command: PlanCommand; onNotif
       <fieldset disabled={command.busy} className={s.form}>
         <div className={s.grid}>
           <IdField label="Request ID" value={id} onChange={e => { setId(e.target.value); setVersion(""); }} />
-          <Field label="Request version (ETag)" required value={version} onChange={e => setVersion(e.target.value)} placeholder="From the open request" />
+          <Field label="Request version (ETag)" required value={version} onChange={e => setVersion(e.target.value)} />
         </div>
         <div className={s.actions}><button className={s.primary}>Claim request</button>
           <button className={s.secondary} type="button" disabled={!id} onClick={() => void command.submit(async () => {

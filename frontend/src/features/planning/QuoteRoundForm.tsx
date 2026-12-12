@@ -79,7 +79,7 @@ export function QuoteRoundForm({ plan, etag, command, issued }: {
           {hasQuotes && <button type="button" className={s.secondary} onClick={() => void command.submit(copyRound)}>Copy current round</button>}
         </div>
         {members.map(member => <div key={member.requestId} className={s.member}>
-          <h4>Request #{member.requestId}</h4>
+          <h3>Request #{member.requestId}</h3>
           {member.lines.map(line => <SourceLine key={line.key} line={line}
             change={v => replace(member, member.lines.map(l => l.key === line.key ? v : l))}
             remove={member.lines.length > 1 ? () => replace(member, member.lines.filter(l => l.key !== line.key)) : undefined} />)}

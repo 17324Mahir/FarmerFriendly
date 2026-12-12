@@ -11,7 +11,7 @@ export function IdField(props: InputProps) {
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className={s.card}><h3>{title}</h3>{children}</section>;
+  return <section className={s.card}><h2>{title}</h2>{children}</section>;
 }
 
 export function Notice({ children }: { children: ReactNode }) {

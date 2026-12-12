@@ -47,7 +47,24 @@ npm ci
 npm run dev -- --hostname localhost --port 3000
 ```
 
-Open [the cooperative workspace](http://localhost:3000) in Chrome. Sign in as a provisioned coordinator to claim requests, prepare plans, issue quotes and confirm shipments. A buyer can look up quotes for their own request, accept a version and view their orders. A fresh Azure database starts with empty lists. Completed commercial flows require the partner modules listed in the team handoff.
+Open [the cooperative workspace](http://localhost:3000). Sign in as a provisioned coordinator to claim requests, prepare plans, issue quotes and confirm shipments. A buyer can look up quotes for their own request, accept a version and view their orders. A fresh Azure database starts with empty lists.
+
+### Review the six workspaces
+
+You can run the frontend alone and select a role under **Explore workspaces**. The read-only previews use local examples from [the shared shipment](docs/acceptance.md) at different stages. They work without an account or database. They make no API calls, save no changes and never access device location. Select **Exit preview** to return to the live portal.
+
+| Workspace | What to try |
+| --- | --- |
+| [Farmer](http://localhost:3000/?preview=Farmer#lots) | Review stock, edit pickup windows and set payment terms. |
+| [Buyer](http://localhost:3000/?preview=Buyer#market) | Filter lots, draft a request, compare quote lines and inspect receiving forms under Orders. |
+| [Coordinator](http://localhost:3000/?preview=Coordinator#requests) | Review requests, prepare quotes, inspect payments under Orders and open a dispatched trip under Transport to see the sample map. |
+| [Transport operator](http://localhost:3000/?preview=TransportOperator#trips) | Open a trip to inspect fares and the collection manifest. |
+| [Storage operator](http://localhost:3000/?preview=StorageOperator#storage) | Review bay capacity, expected arrivals and intake checklists. |
+| [Driver](http://localhost:3000/?preview=Driver#driving) | Review assigned trips and when location sharing is available. |
+
+**Integration status.** This branch provides the Identity and Sales APIs. Live marketplace, logistics, tracking and settlement workflows depend on the [partner modules](docs/team-workflow.md). Their frontend requests follow the [team contracts](docs/contracts.md). Verify the remaining response fields and version headers against the implementations when those modules are connected. Live views report missing services and keep sample records separate.
+
+The frontend uses the Garden theme from [Hallmark](https://github.com/nutlope/hallmark) with the project's photographs. The trip map uses a simplified [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) outline stored locally.
 
 ## Assignment requirements
 

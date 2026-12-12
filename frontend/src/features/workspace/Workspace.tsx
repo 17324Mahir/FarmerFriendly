@@ -1,101 +1,85 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  BookOpen,
-  CalendarDays,
-  Check,
-  CircleHelp,
-  ClipboardList,
-  FileText,
-  LayoutDashboard,
-  LogIn,
-  LogOut,
-  Menu,
-  Plus,
-  Route,
-  Truck,
-  UserRound,
-  Wheat,
-  X,
-} from "lucide-react";
-import { getSession, signOut, type Session } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, BookOpen, LogOut, Menu, Plus, UserRound, X } from "lucide-react";
+import { getSession, previewRole, roles, signOut, type Session, type ParticipantRole } from "@/lib/api";
 import AccountPanel from "@/features/account/AccountPanel";
 import BuyerWorkspace from "@/features/buyer/BuyerWorkspace";
 import CoordinatorPlanning from "@/features/planning/CoordinatorPlanning";
-import {
-  CoordinatorQuotes,
-  OrdersList,
-  PanelMessage,
-  PlanList,
-} from "./Records";
+import { CoordinatorQuotes, OrdersList, PanelMessage, PlanList } from "./Records";
+import { MemberHome, PublicHome, previewLink } from "./Home";
+import { Market, Requests } from "../marketplace/Market";
+import { Trips, Storage } from "../logistics/Operations";
+import { Driving } from "../logistics/Tracking";
+import { Problem } from "../shared/Controls";
 
-const menu = [
-  { id: "overview", title: "Overview", icon: LayoutDashboard },
-  { id: "plans", title: "Shipment plans", icon: Route },
-  { id: "quotes", title: "Buyer quotes", icon: FileText },
-  { id: "orders", title: "Orders", icon: Truck },
-] as const;
-const tools = [
-  {
-    id: "plans",
-    title: "Shipment plans",
-    copy: "Group buyer requests into a shared trip.",
-    icon: Route,
-    photo: "shipment-harvest",
-  },
-  {
-    id: "quotes",
-    title: "Buyer quotes",
-    copy: "Review pricing and buyer acceptance.",
-    icon: FileText,
-    photo: "buyer-ledger",
-  },
-  {
-    id: "orders",
-    title: "Order tracking",
-    copy: "Follow confirmed orders and handoffs.",
-    icon: Truck,
-    photo: "order-truck",
-  },
-] as const;
+const pages = {
+  market: ["Marketplace", "Browse available produce and compare payment terms."],
+  lots: ["My produce", "Publish a harvest or change the amount still available."],
+  requests: ["Requests", "Review quantities, delivery windows and overnight storage."],
+  plans: ["Shipment plans", "Group buyer requests into shared trips."],
+  quotes: ["Buyer quotes", "Check the price, delivery terms and buyer consent."],
+  orders: ["Orders", "Follow handoffs, receiving and settlement."],
+  trips: ["Transport", "Check trip capacity, fares and collection progress."],
+  storage: ["Storage", "Review bay availability and booked arrivals."],
+  driving: ["My trips", "Share your location with the assigned coordinator during a delivery."],
+};
+type Page = keyof typeof pages;
+const access: Record<ParticipantRole, Page[]> = {
+  Farmer: ["lots", "market"],
+  Buyer: ["market", "requests", "quotes", "orders"],
+  Coordinator: ["requests", "plans", "quotes", "orders", "trips", "storage", "market"],
+  TransportOperator: ["trips"],
+  StorageOperator: ["storage"],
+  Driver: ["driving"],
+};
 const guide = [
-  ["Prepare a plan", "Claim compatible buyer requests and assign their trip."],
+  ["List the harvest", "Farmers publish available produce, pickup times and payment terms."],
+  ["Request produce", "Buyers choose a quantity, destination, delivery window and any storage."],
   [
-    "Collect buyer consent",
-    "Issue a quote round. Each buyer accepts their own version.",
+    "Prepare a plan",
+    "A coordinator claims requests, groups compatible loads and gets a fare from the carrier.",
   ],
+  ["Collect buyer consent", "Each buyer reviews their sources, fees and advance before accepting a quote."],
   [
     "Confirm the shipment",
-    "Reserve stock, transport and storage together, then track the orders.",
+    "The coordinator reserves stock, transport and storage. Operators record each handoff.",
   ],
-] as const;
-type RouteName = (typeof menu)[number]["id"];
-type RouteState = { page: RouteName; detail?: string };
-const home: RouteState = { page: "overview" };
-
-function readRoute(): RouteState {
-  const [page, detail] = window.location.hash.slice(1).split("/");
-  if (!menu.some((n) => n.id === page)) return home;
-  return {
-    page: page as RouteName,
-    detail:
-      page === "plans" && (detail === "new" || /^[1-9]\d*$/.test(detail || ""))
-        ? detail
-        : undefined,
-  };
-}
-function go(page: RouteName, detail?: string) {
+  [
+    "Receive and settle",
+    "Buyers record what arrived and what they accepted. The receipt shows the remaining balance.",
+  ],
+];
+function navigate(page: string, detail?: string) {
   window.location.hash = page + (detail ? "/" + detail : "");
+}
+function pageInfo(slug: Page) {
+  return { slug, title: pages[slug][0], description: pages[slug][1] };
+}
+function Brand({ footer = false }: { footer?: boolean }) {
+  const clipId = footer ? "footer-field" : "field";
+  return (
+    <a href="#overview" className="brand" aria-label="HarvestBridge home">
+      <svg width="41" height="41" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+        <clipPath id={clipId}>
+          <circle cx="22" cy="22" r="21" />
+        </clipPath>
+        <g clipPath={"url(#" + clipId + ")"} fill="currentColor">
+          <circle cx="22" cy="22" r="20" fill="none" stroke="currentColor" strokeWidth="2.5" />
+          <path d="M0 20Q29 20 44 42V46H0Z" />
+          <path d="M44 17Q27 17 12 34L24 45H44Z" />
+          <circle cx="23" cy="15" r="6.5" />
+          <path
+            d="M-2 19Q25 18 42 42M-2 25Q18 24 34 46M-2 31Q12 30 23 46M24 25Q35 18 45 18M30 29Q39 24 45 24M35 34Q40 31 45 30"
+            stroke="var(--color-paper)"
+            strokeWidth="2.2"
+            fill="none"
+          />
+        </g>
+      </svg>
+      HarvestBridge
+    </a>
+  );
 }
 function Modal({
   children,
@@ -144,150 +128,233 @@ function Modal({
 }
 
 export default function Workspace() {
-  const [route, setRoute] = useState<RouteState>(home),
+  const [hash, setHash] = useState("overview"),
     [menuOpen, setMenuOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null),
-    [sessionError, setSessionError] = useState(""),
-    [checking, setChecking] = useState(true);
-  const [modal, setModal] = useState<"account" | "guide" | null>(null),
+    [checking, setChecking] = useState(true),
+    [sessionError, setSessionError] = useState("");
+  const [modal, setModal] = useState<"account" | "join" | "guide" | null>(null),
     [notice, setNotice] = useState("");
-  const [date, setDate] = useState("");
-  const sessionVersion = useRef(0);
-  const user = session?.authenticated ? session.user : undefined;
+  const [preview, setPreview] = useState<ParticipantRole | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const version = useRef(0);
   const refresh = useCallback(async () => {
-    const current = ++sessionVersion.current;
+    const n = ++version.current;
+    const role = previewRole();
+    setPreview(role);
     try {
-      const next = await getSession();
-      if (current === sessionVersion.current) {
+      const next = role
+        ? { authenticated: true, csrfToken: "", user: { id: 1, displayName: "Sample account", role } }
+        : await getSession();
+      if (n === version.current) {
         setSession(next);
         setSessionError("");
       }
     } catch {
-      if (current === sessionVersion.current) {
+      if (n === version.current) {
         setSession(null);
-        setSessionError(
-          "The API could not be reached. Check the connection and try again.",
-        );
+        setSessionError("Could not connect to the cooperative. Check your connection and try again.");
       }
     } finally {
-      if (current === sessionVersion.current) setChecking(false);
+      if (n === version.current) setChecking(false);
     }
   }, []);
   useEffect(() => {
     const sync = () => {
-      setRoute(readRoute());
+      const route = location.hash.slice(1) || "overview";
+      setHash(route);
       setMenuOpen(false);
-      window.scrollTo({ top: 0 });
+      if (route.startsWith("workspaces"))
+        requestAnimationFrame(() => document.getElementById("workspaces")?.scrollIntoView());
+      else window.scrollTo({ top: 0 });
     };
     sync();
-    setDate(
-      new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Asia/Dhaka",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        weekday: "long",
-      }).format(new Date()),
-    );
-    const active = () => {
-      void refresh();
-    };
-    active();
+    void refresh();
     window.addEventListener("hashchange", sync);
-    window.addEventListener("focus", active);
+    window.addEventListener("focus", refresh);
     return () => {
       window.removeEventListener("hashchange", sync);
-      window.removeEventListener("focus", active);
+      window.removeEventListener("focus", refresh);
     };
   }, [refresh]);
   useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 6000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  useEffect(() => {
     if (!menuOpen) return;
-    function dismiss(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
         setMenuOpen(false);
         document.querySelector<HTMLButtonElement>(".mobile-toggle")?.focus();
       }
-    }
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Element && !event.target.closest(".masthead"))
-        setMenuOpen(false);
     };
-    window.addEventListener("keydown", dismiss);
+    const outside = (e: PointerEvent) => {
+      if (e.target instanceof Element && !e.target.closest(".masthead")) setMenuOpen(false);
+    };
+    window.addEventListener("keydown", key);
     window.addEventListener("pointerdown", outside);
     return () => {
-      window.removeEventListener("keydown", dismiss);
+      window.removeEventListener("keydown", key);
       window.removeEventListener("pointerdown", outside);
     };
   }, [menuOpen]);
-  const [pending, setPending] = useState<RouteState | null>(null);
-  function navigate(page: RouteName, detail?: string) {
-    setMenuOpen(false);
-    go(page, detail);
-  }
-  function begin(page: RouteName, detail?: string) {
-    if (!user) {
-      setPending({ page, detail });
-      setModal("account");
-    } else navigate(page, detail);
-  }
-  function close() {
-    setModal(null);
+  const user = session?.authenticated ? session.user : undefined;
+  const [page, raw] = hash.split("/");
+  const detail = raw === "new" || /^[1-9]\d{0,18}$/.test(raw || "") ? raw : undefined;
+  const slug = Object.hasOwn(pages, page) ? (page as Page) : null;
+  const links = (user ? access[user.role] : ["market" as const]).map(pageInfo);
+  const isHome = !slug;
+  const canRead = slug && links.some((l) => l.slug === slug);
+  const showAccount = () => {
     setPending(null);
-  }
+    setModal("account");
+  };
+  const close = () => {
+    setPending(null);
+    setModal(null);
+  };
+  const showGuide = () => {
+    setMenuOpen(false);
+    setModal("guide");
+  };
   async function signedIn() {
     await refresh();
-    setModal(null);
-    if (pending) navigate(pending.page, pending.detail);
-    setPending(null);
+    close();
+    if (pending) navigate(pending);
   }
   async function logout() {
     try {
       await signOut();
-      ++sessionVersion.current;
+      ++version.current;
       setSession(null);
       navigate("overview");
       await refresh();
-      setNotice("Signed out.");
     } catch {
       setNotice("Sign-out failed. Please try again.");
     }
   }
-  const isCoordinator = user?.role === "Coordinator",
-    isBuyer = user?.role === "Buyer";
-  const accessible = (id: RouteName) =>
-    !user ||
-    id === "overview" ||
-    isCoordinator ||
-    (isBuyer && ["quotes", "orders"].includes(id));
-  const title =
-    menu.find((item) => item.id === route.page)?.title || "Overview";
-  const detailTitle =
-    route.detail === "new"
-      ? "New plan"
-      : route.detail
-        ? "Plan #" + route.detail
-        : "";
-  const sectionCopy =
-    route.page === "plans"
-      ? "Manage assigned requests and pooled shipments."
-      : route.page === "quotes"
-        ? "Review quote versions, prices and buyer consent."
-        : "View confirmed orders and shipment milestones.";
-  const displayTools = tools.filter((t) => accessible(t.id));
-  function showAccount() {
-    setPending(null);
-    setModal("account");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const nav = [
+    { id: "overview", title: "Overview" },
+    ...links.map(({ slug, title }) => ({ id: slug, title })),
+    ...(!user ? [{ id: "workspaces", title: "Workspaces" }] : []),
+  ];
+  function content() {
+    if (!slug)
+      return user ? (
+        <MemberHome
+          role={user.role}
+          name={user.displayName}
+          date={new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "long" }).format(
+            new Date(),
+          )}
+          links={links}
+          onGuide={showGuide}
+        />
+      ) : (
+        <PublicHome
+          logistics={hash === "workspaces/logistics"}
+          onGuide={showGuide}
+          onSignIn={showAccount}
+          onJoin={() => setModal("join")}
+          onPrivate={(target) => {
+            setPending(target);
+            setModal("account");
+          }}
+        />
+      );
+    const plan = slug === "plans" && detail;
+    const title = plan ? (detail === "new" ? "New plan" : "Plan #" + detail) : pages[slug][0];
+    const role = user?.role;
+    const coordinator = role === "Coordinator";
+    function view() {
+      if (slug === "market" || (slug === "lots" && user && canRead))
+        return <Market own={slug === "lots"} user={user} signIn={showAccount} />;
+      if (!user)
+        return (
+          <PanelMessage
+            locked
+            title={checking ? "Checking your session…" : "Sign in to open this workspace"}
+            text={checking ? undefined : "Use your cooperative account to access private records."}
+            action={checking ? undefined : "Sign in"}
+            onAction={showAccount}
+          />
+        );
+      if (!canRead)
+        return (
+          <PanelMessage
+            title="This workspace is restricted"
+            text={"Your current role is " + roles[user.role] + "."}
+            action="Back to overview"
+            onAction={() => navigate("overview")}
+          />
+        );
+      if (slug === "requests") return <Requests coordinator={coordinator} />;
+      if (slug === "trips") return <Trips coordinator={coordinator} />;
+      if (slug === "storage") return <Storage coordinator={coordinator} />;
+      if (slug === "driving") return <Driving />;
+      if (role === "Buyer")
+        return (
+          <BuyerWorkspace key={user.id} view={slug === "quotes" ? "quotes" : "orders"} requestId={detail} />
+        );
+      if (slug === "plans" && detail)
+        return (
+          <CoordinatorPlanning
+            key={user.id + ":" + detail}
+            planId={detail === "new" ? null : detail}
+            onPlanChange={(id) => navigate("plans", id || undefined)}
+            onNotify={setNotice}
+          />
+        );
+      if (slug === "plans")
+        return (
+          <PlanList
+            key={user.id}
+            authenticated
+            onOpen={(id) => navigate("plans", id)}
+            onCreate={() => navigate("plans", "new")}
+            onAll={() => navigate("plans")}
+            onSignIn={showAccount}
+          />
+        );
+      if (slug === "quotes") return <CoordinatorQuotes key={user.id} onPlan={(id) => navigate("plans", id)} />;
+      return <OrdersList key={user.id} onPlan={(id) => navigate("plans", id)} />;
+    }
+    return (
+      <div className="container work-page">
+        {plan && (
+          <button className="back-link" onClick={() => navigate("plans")}>
+            <ArrowLeft size={18} />
+            Shipment plans
+          </button>
+        )}
+        <div className="page-head">
+          <div>
+            <h1>{title}</h1>
+            {!plan && <p>{pages[slug][1]}</p>}
+          </div>
+          {coordinator && slug === "plans" && !detail && (
+            <button className="primary" onClick={() => navigate("plans", "new")}>
+              <Plus size={18} />
+              Create a plan
+            </button>
+          )}
+        </div>
+        {sessionError && slug !== "market" && (
+          <Problem message={sessionError} retry={() => void refresh()} />
+        )}
+        <div key={[user?.id, role, hash].join("-")} className="view">
+          {view()}
+        </div>
+      </div>
+    );
   }
   return (
     <div className="app-shell">
       <a
-        className="skip"
         href="#workspace-content"
+        className="skip"
         onClick={(e) => {
           e.preventDefault();
           document.getElementById("workspace-content")?.focus();
@@ -295,355 +362,144 @@ export default function Workspace() {
       >
         Skip to content
       </a>
-      <header className="masthead">
-        <div className="masthead-inner">
-          <a
-            className="brand"
-            href="#overview"
-            onClick={() => setMenuOpen(false)}
-          >
-            <span className="brand-mark">
-              <Wheat size={25} strokeWidth={1.8} />
+      {preview && (
+        <div className="preview">
+          <div className="container">
+            <span>
+              Read-only preview <span> / Sample shipment</span>
             </span>
-            <span>HarvestBridge</span>
-          </a>
+            <select
+              aria-label="Preview role"
+              value={preview}
+              onChange={(e) => {
+                window.location.href = previewLink(e.target.value as ParticipantRole);
+              }}
+            >
+              {Object.entries(roles).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <a href="/">Exit preview</a>
+          </div>
+        </div>
+      )}
+      <header className="masthead">
+        <div className="container bar">
+          <Brand />
           <nav
             id="workspace-navigation"
             aria-label="Main navigation"
             className={"main-nav" + (menuOpen ? " opened" : "")}
           >
-            {menu
-              .filter((item) => accessible(item.id))
-              .map((item) => (
-                <a
-                  key={item.id}
-                  className="nav-item"
-                  href={"#" + item.id}
-                  aria-current={route.page === item.id ? "page" : undefined}
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <item.icon size={16} strokeWidth={1.8} />
-                  {item.title}
-                </a>
-              ))}
-            {route.page !== "overview" && (
-              <button
-                className="header-guide"
-                aria-label="Workflow guide"
-                title="Workflow guide"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setModal("guide");
-                }}
+            {nav.map((item) => (
+              <a
+                key={item.id}
+                href={"#" + item.id}
+                aria-current={item.id === page ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
               >
-                <BookOpen size={17} />
-                <span>Workflow guide</span>
+                {item.title}
+              </a>
+            ))}
+            {!user && <button onClick={showGuide}>How it works</button>}
+            {user && (
+              <button className="mobile-guide" onClick={showGuide}>
+                Workflow guide
               </button>
             )}
           </nav>
-          <div className="header-actions">
+          <div className="account-area">
             {user ? (
-              <div className="account-menu">
-                <UserRound size={16} />
-                <span>{user.displayName}</span>
+              <>
                 <button
-                  aria-label="Sign out"
-                  title="Sign out"
-                  onClick={() => void logout()}
+                  className="help"
+                  title="Workflow guide"
+                  aria-label="Workflow guide"
+                  onClick={showGuide}
                 >
-                  <LogOut size={16} />
+                  <BookOpen size={20} />
                 </button>
-              </div>
+                {!preview && (
+                  <>
+                    <span className="member-name">
+                      <UserRound size={18} />
+                      {user.displayName}
+                    </span>
+                    <button aria-label="Sign out" title="Sign out" onClick={() => void logout()}>
+                      <LogOut size={19} />
+                    </button>
+                  </>
+                )}
+              </>
             ) : (
-              <button className="login-button" onClick={showAccount}>
-                <LogIn size={15} />
-                Sign in
-              </button>
+              <>
+                <button className="sign-in" onClick={showAccount}>
+                  Sign in
+                </button>
+                <button className="primary join" onClick={() => setModal("join")}>
+                  Create account
+                </button>
+              </>
             )}
             <button
-              className="mobile-toggle"
               type="button"
+              className="mobile-toggle"
+              aria-label={menuOpen ? "Close navigation" : "Open navigation"}
               aria-expanded={menuOpen}
               aria-controls="workspace-navigation"
-              aria-label={menuOpen ? "Close navigation" : "Open navigation"}
               onClick={() => setMenuOpen((open) => !open)}
             >
-              {menuOpen ? <X size={21} /> : <Menu size={21} />}
+              {menuOpen ? <X /> : <Menu />}
             </button>
           </div>
         </div>
       </header>
-      <main
-        id="workspace-content"
-        className={"workspace" + (route.page === "overview" ? " overview" : "")}
-        tabIndex={-1}
-      >
-        {sessionError && (
-          <div className="warning" role="alert">
-            {sessionError}
-            <button onClick={() => void refresh()}>Retry</button>
+      <main id="workspace-content" tabIndex={-1}>
+        {notice && (
+          <div className="container">
+            <div className="notice" role="status">
+              {notice}
+              <button aria-label="Dismiss notification" onClick={() => setNotice("")}>
+                <X size={18} />
+              </button>
+            </div>
           </div>
         )}
-        {route.page === "overview" ? (
-          <>
-            <section className="hero" aria-labelledby="overview-title">
-              <div className="hero-photo" aria-hidden="true" />
-              <div className="hero-inner">
-                <div className="hero-copy">
-                  <div className="hero-date">
-                    <CalendarDays size={14} />
-                    <span>{date || "Cooperative workspace"}</span>
-                  </div>
-                  <h1 id="overview-title">
-                    Cooperative <em>overview</em>
-                  </h1>
-                  <p>
-                    Plan shared shipments, manage buyer quotes and follow orders
-                    across the cooperative.
-                  </p>
-                  <div className="hero-actions">
-                    {!user || isCoordinator ? (
-                      <button
-                        className="hero-action"
-                        onClick={() => begin("plans", "new")}
-                      >
-                        Create a plan <ArrowRight size={17} />
-                      </button>
-                    ) : isBuyer ? (
-                      <button
-                        className="hero-action"
-                        onClick={() => navigate("quotes")}
-                      >
-                        <FileText size={16} />
-                        View my quotes
-                      </button>
-                    ) : (
-                      <button
-                        className="hero-action"
-                        onClick={() => setModal("guide")}
-                      >
-                        <BookOpen size={16} />
-                        Workflow guide
-                      </button>
-                    )}
-                    {(!user || isCoordinator || isBuyer) && (
-                      <button
-                        className="hero-guide"
-                        onClick={() => setModal("guide")}
-                      >
-                        <BookOpen size={16} /> Workflow guide
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </section>
-            {displayTools.length > 0 && (
-              <section className="tool-section">
-                <div className="section-heading">
-                  <h2>Workspace tools</h2>
-                  <span aria-hidden="true" />
-                </div>
-                <div className="tool-grid">
-                  {displayTools.map((t) => (
-                    <button
-                      className="tool-card"
-                      key={t.id}
-                      onClick={() => begin(t.id)}
-                    >
-                      <span className="tool-photo">
-                        <img
-                          src={"/images/" + t.photo + ".webp"}
-                          width="960"
-                          height="400"
-                          alt=""
-                        />
-                      </span>
-                      <span className="tool-content">
-                        <span className="tool-label">
-                          <t.icon size={18} strokeWidth={1.7} />
-                          <strong>{t.title}</strong>
-                        </span>
-                        <span className="tool-copy">{t.copy}</span>
-                        <span className="tool-arrow">
-                          <ArrowUpRight size={17} />
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-            <div className="overview-bottom">
-              {!user || isCoordinator ? (
-                <PlanList
-                  key={user?.id || "public"}
-                  authenticated={!!isCoordinator}
-                  overview
-                  onOpen={(id) => navigate("plans", id)}
-                  onCreate={() => begin("plans", "new")}
-                  onAll={() => begin("plans")}
-                  onSignIn={showAccount}
-                />
-              ) : (
-                <section className="panel">
-                  <div className="panel-head">
-                    <h2>{isBuyer ? "Your orders" : "Your account"}</h2>
-                  </div>
-                  <PanelMessage
-                    title={isBuyer ? "Buyer order history" : user.displayName}
-                    text={
-                      isBuyer
-                        ? "Review your confirmed shipments and their milestones."
-                        : "You are signed in as " + user.role + "."
-                    }
-                    action={isBuyer ? "View orders" : undefined}
-                    onAction={() => navigate("orders")}
-                  />
-                </section>
-              )}
-              <section className="guide-panel">
-                <div className="panel-title">
-                  <span className="section-icon">
-                    <BookOpen size={18} />
-                  </span>
-                  <h2>Shipment workflow</h2>
-                </div>
-                <ol>
-                  {guide.map(([name], i) => (
-                    <li key={name}>
-                      <span>
-                        {i === 0 ? (
-                          <ClipboardList size={15} />
-                        ) : i === 1 ? (
-                          <FileText size={15} />
-                        ) : (
-                          <Check size={15} />
-                        )}
-                      </span>
-                      {name}
-                    </li>
-                  ))}
-                </ol>
-                <button
-                  className="text-button"
-                  onClick={() => setModal("guide")}
-                >
-                  Open guide <ArrowRight size={14} />
-                </button>
-              </section>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="page-heading">
-              {route.detail && (
-                <button className="back-link" onClick={() => navigate("plans")}>
-                  <ArrowLeft size={15} />
-                  Shipment plans
-                </button>
-              )}
-              <div>
-                <div>
-                  <h1>{detailTitle || title}</h1>
-                  {!route.detail && <p>{sectionCopy}</p>}
-                </div>
-                {isCoordinator && route.page === "plans" && !route.detail && (
-                  <button
-                    className="primary"
-                    onClick={() => navigate("plans", "new")}
-                  >
-                    <Plus size={16} />
-                    Create a plan
-                  </button>
-                )}
-              </div>
-            </div>
-            {!user ? (
-              <section className="panel">
-                <PanelMessage
-                  locked
-                  title={
-                    checking
-                      ? "Checking your session…"
-                      : "Sign in to open this workspace"
-                  }
-                  text={
-                    !checking
-                      ? "Use your cooperative account to access private records."
-                      : undefined
-                  }
-                  action={checking ? undefined : "Sign in"}
-                  onAction={showAccount}
-                />
-              </section>
-            ) : !accessible(route.page) ? (
-              <section className="panel">
-                <PanelMessage
-                  title="This workspace is restricted"
-                  text={"Your current role is " + user.role + "."}
-                  action="Back to overview"
-                  onAction={() => navigate("overview")}
-                />
-              </section>
-            ) : isBuyer ? (
-              <BuyerWorkspace
-                key={user.id}
-                view={route.page === "quotes" ? "quotes" : "orders"}
-              />
-            ) : route.page === "plans" && route.detail ? (
-              <CoordinatorPlanning
-                key={user.id + ":" + route.detail}
-                planId={route.detail === "new" ? null : route.detail}
-                onPlanChange={(id) => navigate("plans", id || undefined)}
-                onNotify={setNotice}
-              />
-            ) : route.page === "plans" ? (
-              <PlanList
-                key={user.id}
-                authenticated
-                onOpen={(id) => navigate("plans", id)}
-                onCreate={() => navigate("plans", "new")}
-                onAll={() => navigate("plans")}
-                onSignIn={showAccount}
-              />
-            ) : route.page === "quotes" ? (
-              <CoordinatorQuotes
-                key={user.id}
-                onPlan={(id) => navigate("plans", id)}
-              />
-            ) : (
-              <OrdersList
-                key={user.id}
-                onPlan={(id) => navigate("plans", id)}
-              />
-            )}
-          </>
-        )}
+        {content()}
       </main>
-      {modal === "account" && (
+      <footer>
+        <div className="container">
+          <Brand footer />
+          <span>Bangladesh</span>
+          {isHome && sessionError && (
+            <button className="link" onClick={() => void refresh()}>
+              Reconnect to service
+            </button>
+          )}
+          <button onClick={showGuide}>Workflow guide</button>
+        </div>
+      </footer>
+      {modal && modal !== "guide" && (
         <Modal label="Account access" onClose={close}>
           <AccountPanel
             onAuthenticated={() => void signedIn()}
             onClose={close}
+            initialRegister={modal !== "account"}
+            offline={sessionError}
+            retry={() => void refresh()}
           />
         </Modal>
       )}
       {modal === "guide" && (
-        <Modal
-          label="Shipment workflow guide"
-          onClose={close}
-          panelClass="guide-dialog"
-        >
-          <div className="guide-heading">
-            <span className="tool-icon">
-              <BookOpen size={22} />
-            </span>
+        <Modal label="Shipment workflow guide" onClose={close} panelClass="guide-dialog">
+          <div className="panel-head">
+            <h2>Shipment workflow</h2>
             <button className="row-go" aria-label="Close guide" onClick={close}>
               <X size={19} />
             </button>
           </div>
-          <h2>Shipment workflow</h2>
           <ol>
             {guide.map(([name, desc], i) => (
               <li key={name}>
@@ -659,18 +515,6 @@ export default function Workspace() {
             Got it
           </button>
         </Modal>
-      )}
-      {notice && (
-        <div className="toast" role="status">
-          <CircleHelp size={16} />
-          {notice}
-          <button
-            aria-label="Dismiss notification"
-            onClick={() => setNotice("")}
-          >
-            <X size={15} />
-          </button>
-        </div>
       )}
     </div>
   );

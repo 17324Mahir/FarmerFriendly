@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
+import { dateTime } from "../shared/data";
 import { ClaimForm, DraftForm } from "./DraftForm";
 import { Notice, Section } from "./Fields";
 import { LifecycleForm } from "./LifecycleForm";
@@ -28,6 +29,7 @@ function PlanDetail({ planId, onNotify }: { planId: string; onNotify: Props["onN
   const [reload, setReload] = useState(0);
   const pendingRead = useRef<{ path: string; reload: number; result: ReturnType<typeof apiRequest<Plan>> } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [last, setLast] = useState("");
   const [error, setError] = useState("");
   const [panel, setPanel] = useState<Panel>("overview");
   const [confirming, setConfirming] = useState(false);
@@ -47,7 +49,7 @@ function PlanDetail({ planId, onNotify }: { planId: string; onNotify: Props["onN
           pendingRead.current = { path, reload, result: apiRequest<Plan>(path) };
         const result = await pendingRead.current.result;
         if (!active) return;
-        setPlan(result.data); setEtag(result.etag);
+        setPlan(result.data); setEtag(result.etag); setLast(dateTime(new Date().toISOString()));
         setError(result.etag ? "" : "The plan version is missing. Refresh before making changes.");
       } catch (failure) {
         if (active) {
@@ -81,7 +83,7 @@ function PlanDetail({ planId, onNotify }: { planId: string; onNotify: Props["onN
 
   return <div className={s.workspace} aria-busy={command.busy || loading}>
     <section className={s.summary}>
-      <div className={s.summaryTop}><div><h2>Trip #{plan.tripId}</h2><p>{plan.requests.length} active {plan.requests.length === 1 ? "request" : "requests"} · {plan.round ? "Quote round " + plan.round : "No quotes issued"}</p></div>
+      <div className={s.summaryTop}><div><h2>Trip #{plan.tripId}</h2><p>{plan.requests.length} active {plan.requests.length === 1 ? "request" : "requests"} / {plan.round ? "Quote round " + plan.round : "No quotes issued"}</p></div>
         <span className={s.status}>{pageState(plan.state)}</span></div>
       <div className={s.panelNav} aria-label="Plan actions">
         {available.map(([key, label]) => <button type="button" key={key} aria-pressed={key === visible} disabled={command.busy}
@@ -89,7 +91,7 @@ function PlanDetail({ planId, onNotify }: { planId: string; onNotify: Props["onN
         <button type="button" className={s.refresh} disabled={command.busy || loading} onClick={refresh}>{loading ? "Refreshing…" : "Refresh"}</button>
       </div>
     </section>
-    {error && <Notice>{error}</Notice>}
+    {error && <Notice>{error} Last updated {last} (Dhaka).</Notice>}
     {command.error && <Notice>{command.error}</Notice>}
     {visible === "overview" && <>
       <Section title="Buyer requests">

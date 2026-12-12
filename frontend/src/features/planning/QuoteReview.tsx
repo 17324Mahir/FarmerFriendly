@@ -10,13 +10,13 @@ function QuoteDetails({ quote }: { quote: Quote }) {
   };
   return <div className={s.review}>
     <div className={s.reviewHeading}><strong>Quote #{quote.quoteVersionId}</strong>
-      <span>Buyer #{quote.buyerId} · {quote.destination}</span></div>
+      <span>Buyer #{quote.buyerId} / {quote.destination}</span></div>
     {quote.lines.map(l => <div key={l.quoteLineId} className={s.reviewLine}>
-      <strong>{l.farmLabel} · Lot #{l.lotId}</strong>
-      <span>{l.netG} g net · {l.grossG} g gross · {l.crates} crates</span>
-      <span>৳{amount(l.pricePerKgBdt)}/kg · {terms[l.termCode] ?? l.termCode}{l.produceAdvancePct && ` (${l.produceAdvancePct}%)`}</span>
-      <span>Produce ৳{amount(l.produceValueBdt)} · Freight ৳{amount(l.freightShareBdt)} · Advance ৳{amount(l.advanceDueBdt)}</span>
-      {l.storageDays.map(day => <span key={day.bayDayId}>Storage · {day.date} · ৳{amount(day.feeBdt)}</span>)}
+      <strong>{l.farmLabel} / Lot #{l.lotId}</strong>
+      <span>{l.netG} g net / {l.grossG} g gross / {l.crates} crates</span>
+      <span>৳{amount(l.pricePerKgBdt)}/kg / {terms[l.termCode] ?? l.termCode}{l.produceAdvancePct && ` (${l.produceAdvancePct}%)`}</span>
+      <span>Produce ৳{amount(l.produceValueBdt)} / Freight ৳{amount(l.freightShareBdt)} / Advance ৳{amount(l.advanceDueBdt)}</span>
+      {l.storageDays.map(day => <span key={day.bayDayId}>Storage / {day.date} / ৳{amount(day.feeBdt)}</span>)}
     </div>)}
     <dl className={s.totals}>
       {Object.entries({ Produce: quote.produceValueBdt, Freight: quote.freightShareBdt, Storage: quote.storageFeeBdt, Total: quote.totalBdt, "Due now": quote.dueNowBdt, "Expected on delivery": quote.expectedDeliveryBalanceBdt }).map(([label, value]) =>
@@ -75,7 +75,7 @@ export function QuoteReview({ request }: { request: Plan["requests"][number] }) 
     {mode === "current" && current && <QuoteDetails quote={current} />}
     {mode === "history" && <>
       {!busy && !error && !history.length && <p className={s.hint}>No quotes issued for this request.</p>}
-      {history.map(q => <details className={s.history} key={q.quoteVersionId}><summary>Plan #{q.planId} · Round {q.round} · {q.accepted ? "Accepted" : "Issued"}</summary><QuoteDetails quote={q} /></details>)}
+      {history.map(q => <details className={s.history} key={q.quoteVersionId}><summary>Plan #{q.planId} / Round {q.round} / {q.accepted ? "Accepted" : "Issued"}</summary><QuoteDetails quote={q} /></details>)}
       {cursor && <button className={s.secondary} type="button" disabled={busy} onClick={() => setNextPage(cursor)}>More versions</button>}
     </>}
   </div>;

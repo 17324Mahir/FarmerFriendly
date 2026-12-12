@@ -13,7 +13,9 @@ import {
   Truck,
   X,
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, ApiError, previewRole } from "@/lib/api";
+import { Settlement } from "../settlement/Settlement";
+import { dateTime, errorText, kg } from "../shared/data";
 
 type Plan = { planId: string; tripId: string; round: number; state: string };
 type Order = {
@@ -31,6 +33,7 @@ function useRecords<T>(path: string, enabled: boolean) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [state, setState] = useState<LoadState>("loading");
   const [loadingMore, setLoadingMore] = useState(false);
+  const [last, setLast] = useState("");
   const [error, setError] = useState("");
   const generation = useRef(0);
   const load = useCallback(
@@ -41,24 +44,24 @@ function useRecords<T>(path: string, enabled: boolean) {
       if (after) setLoadingMore(true);
       else {
         setState("loading");
-        setRows([]);
-        setCursor(null);
       }
       try {
         const { data } = await apiRequest<Page<T>>(
           path + (after ? "?cursor=" + encodeURIComponent(after) : ""),
         );
         if (current !== generation.current) return;
-        setRows((previous) =>
-          after ? [...previous, ...data.items] : data.items,
-        );
+        setRows((previous) => (after ? [...previous, ...data.items] : data.items));
         setCursor(data.nextCursor);
+        setLast(dateTime(new Date().toISOString()));
         setState("ready");
       } catch (e) {
         if (current !== generation.current) return;
-        setError(
-          e instanceof Error ? e.message : "The records could not be loaded.",
-        );
+        setError(errorText(e));
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+          setRows([]);
+          setCursor(null);
+          setLast("");
+        }
         if (!after) setState("error");
       } finally {
         if (current === generation.current) setLoadingMore(false);
@@ -72,19 +75,14 @@ function useRecords<T>(path: string, enabled: boolean) {
       ++generation.current;
     };
   }, [load]);
-  return { rows, cursor, state, error, load, loadingMore };
+  return { rows, cursor, state, error, load, loadingMore, last };
 }
 
 const states: Record<string, string> = {
   CancelPending: "Cancellation pending",
 };
 export function Status({ state }: { state: string }) {
-  return (
-    <span className={"state state-" + state.toLowerCase()}>
-      <i />
-      {states[state] || state}
-    </span>
-  );
+  return <span className={"state state-" + state.toLowerCase()}>{states[state] || state}</span>;
 }
 
 export function PanelMessage({
@@ -157,14 +155,7 @@ export function PlanList({
             onChange={(e) => setFilter(e.target.value)}
           >
             <option value="">All statuses</option>
-            {[
-              "Draft",
-              "Quoted",
-              "Confirmed",
-              "CancelPending",
-              "Cancelled",
-              "Completed",
-            ].map((s) => (
+            {["Draft", "Quoted", "Confirmed", "CancelPending", "Cancelled", "Completed"].map((s) => (
               <option key={s} value={s}>
                 {states[s] || s}
               </option>
@@ -180,24 +171,18 @@ export function PlanList({
           action="Sign in"
           onAction={onSignIn}
         />
-      ) : list.state === "loading" ? (
+      ) : list.state === "loading" && !list.rows.length ? (
         <div className="inline-info" role="status">
           Loading shipment plans…
         </div>
-      ) : list.state === "error" ? (
+      ) : list.state === "error" && !list.rows.length ? (
         <div className="inline-info" role="alert">
           {list.error} <button onClick={() => void list.load()}>Retry</button>
         </div>
       ) : display.length === 0 ? (
         <PanelMessage
-          title={
-            filter ? "No matching plans on this page" : "No shipment plans yet"
-          }
-          text={
-            !filter
-              ? "Create a plan for requests that share a trip."
-              : undefined
-          }
+          title={filter ? "No matching plans on this page" : "No shipment plans yet"}
+          text={!filter ? "Create a plan for requests that share a trip." : undefined}
           action={!filter ? "Create a plan" : undefined}
           onAction={onCreate}
         />
@@ -219,10 +204,7 @@ export function PlanList({
               {display.map((p) => (
                 <tr key={p.planId}>
                   <td>
-                    <button
-                      className="record-link"
-                      onClick={() => onOpen(p.planId)}
-                    >
+                    <button className="record-link" onClick={() => onOpen(p.planId)}>
                       Plan #{p.planId}
                     </button>
                   </td>
@@ -255,9 +237,12 @@ export function PlanList({
           {list.loadingMore ? "Loading…" : "Load more plans"}
         </button>
       )}
-      {list.error && list.state === "ready" && (
+      {list.error && list.rows.length > 0 && (
         <p role="alert" className="inline-info">
-          {list.error}
+          {list.error} Showing records last updated {list.last} (Dhaka).
+          <button className="link" onClick={() => void list.load()}>
+            Retry
+          </button>
         </p>
       )}
     </section>
@@ -310,23 +295,19 @@ export function OrdersList({ onPlan }: { onPlan: (id: string) => void }) {
             </span>
             <h2>Confirmed orders</h2>
           </div>
-          <button
-            className="row-go"
-            onClick={() => void list.load()}
-            aria-label="Refresh orders"
-          >
+          <button className="row-go" onClick={() => void list.load()} aria-label="Refresh orders">
             <RefreshCw size={16} />
           </button>
         </div>
         {list.error && (
           <p className="inline-info" role="alert">
-            {list.error}
+            {list.error} {list.last && "Showing records last updated " + list.last + " (Dhaka)."}
           </p>
         )}
-        {list.state === "loading" ? (
+        {list.state === "loading" && !list.rows.length ? (
           <p className="inline-info">Loading orders…</p>
         ) : (
-          list.state === "ready" &&
+          (list.state === "ready" || list.rows.length > 0) &&
           (list.rows.length === 0 ? (
             <PanelMessage
               title="No confirmed orders yet"
@@ -347,18 +328,12 @@ export function OrdersList({ onPlan }: { onPlan: (id: string) => void }) {
                   {list.rows.map((o) => (
                     <tr key={o.orderId}>
                       <td>
-                        <button
-                          className="record-link"
-                          onClick={() => setSelection(o.orderId)}
-                        >
+                        <button className="record-link" onClick={() => setSelection(o.orderId)}>
                           Order #{o.orderId}
                         </button>
                       </td>
                       <td>
-                        <button
-                          className="record-link"
-                          onClick={() => onPlan(o.planId)}
-                        >
+                        <button className="record-link" onClick={() => onPlan(o.planId)}>
                           #{o.planId}
                         </button>
                       </td>
@@ -387,11 +362,7 @@ export function OrdersList({ onPlan }: { onPlan: (id: string) => void }) {
         <section className="records panel" aria-live="polite">
           <div className="panel-head">
             <h2>Order #{selection}</h2>
-            <button
-              className="row-go"
-              aria-label="Close order"
-              onClick={() => setSelection("")}
-            >
+            <button className="row-go" aria-label="Close order" onClick={() => setSelection("")}>
               <X size={18} />
             </button>
           </div>
@@ -407,30 +378,30 @@ export function OrdersList({ onPlan }: { onPlan: (id: string) => void }) {
             <div className="detail-body">
               <h3>{detail.destination}</h3>
               <p>
-                Trip #{detail.tripId} · Plan #{detail.planId}
+                Trip #{detail.tripId} / Plan #{detail.planId}
               </p>
               {detail.lines.map((l) => (
                 <p key={l.orderLineId}>
-                  {l.farmLabel} · {Number(l.netG) / 1000} kg · produce BDT{" "}
-                  {l.produceValueBdt} · freight BDT {l.freightShareBdt}
+                  {l.farmLabel} / {kg(l.netG)} kg / produce BDT {l.produceValueBdt} / freight BDT{" "}
+                  {l.freightShareBdt}
                 </p>
               ))}
               <h3>Milestones</h3>
               {detail.milestones.map((m) => (
                 <p key={m.orderLineId + m.kind + m.atUtc}>
-                  {m.kind} · Line #{m.orderLineId} ·{" "}
-                  {new Date(
-                    /Z$|[+-]\d\d:\d\d$/i.test(m.atUtc)
-                      ? m.atUtc
-                      : m.atUtc + "Z",
-                  ).toLocaleString("en-GB", {
-                    timeZone: "Asia/Dhaka",
-                  })}
+                  {m.kind} / Line #{m.orderLineId} /{" "}
+                  {new Date(/Z$|[+-]\d\d:\d\d$/i.test(m.atUtc) ? m.atUtc : m.atUtc + "Z").toLocaleString(
+                    "en-GB",
+                    {
+                      timeZone: "Asia/Dhaka",
+                    },
+                  )}
                 </p>
               ))}
               {detail.settlement.balanceDueBdt != null && (
-                <p>Balance due · BDT {detail.settlement.balanceDueBdt}</p>
+                <p>Balance due / BDT {detail.settlement.balanceDueBdt}</p>
               )}
+              <Settlement order={detail} onChanged={() => setRetry((r) => r + 1)} />
             </div>
           )}
         </section>
@@ -450,13 +421,9 @@ type Quote = {
   dueNowBdt: string;
   lines: { quoteLineId: string; farmLabel: string; netG: string }[];
 };
-export function CoordinatorQuotes({
-  onPlan,
-}: {
-  onPlan: (id: string) => void;
-}) {
-  const [id, setId] = useState(""),
-    [active, setActive] = useState(""),
+export function CoordinatorQuotes({ onPlan }: { onPlan: (id: string) => void }) {
+  const [id, setId] = useState(previewRole() ? "41" : ""),
+    [active, setActive] = useState(previewRole() ? "41" : ""),
     [attempt, reload] = useState(0);
   const [quote, setQuote] = useState<Quote | null>(null),
     [error, setError] = useState("");
@@ -504,7 +471,7 @@ export function CoordinatorQuotes({
               pattern="[1-9][0-9]*"
               inputMode="numeric"
               onChange={(e) => setId(e.target.value)}
-              placeholder="Enter a quote version ID"
+              placeholder="41"
             />
             <button className="primary">Find quote</button>
           </div>
@@ -520,21 +487,18 @@ export function CoordinatorQuotes({
           <div className="quote-result">
             <h3>Quote #{quote.quoteVersionId}</h3>
             <p>
-              {quote.destination} · Round {quote.round} ·{" "}
+              {quote.destination} / Round {quote.round} ·{" "}
               {quote.accepted ? "Accepted" : "Awaiting buyer consent"}
             </p>
             <p>
-              Total BDT {quote.totalBdt} · Due now BDT {quote.dueNowBdt}
+              Total BDT {quote.totalBdt} / Due now BDT {quote.dueNowBdt}
             </p>
             {quote.lines.map((l) => (
               <p key={l.quoteLineId}>
-                {l.farmLabel} · {Number(l.netG) / 1000} kg
+                {l.farmLabel} / {kg(l.netG)} kg
               </p>
             ))}
-            <button
-              className="text-button"
-              onClick={() => onPlan(quote.planId)}
-            >
+            <button className="text-button" onClick={() => onPlan(quote.planId)}>
               Open plan #{quote.planId}
               <ArrowRight size={15} />
             </button>
