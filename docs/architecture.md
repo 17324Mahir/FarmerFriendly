@@ -10,65 +10,57 @@ Deploy the React/TypeScript portal and ASP.NET Core 10 API behind one HTTPS orig
 flowchart LR
     P["Farmers, buyers and cooperative staff"] --> UI["React portal"]
     D["Driver's phone"] --> UI
-    UI -->|HTTPS JSON| API["ASP.NET Core Web API"]
-    API --> M["Marketplace"]
-    API --> S["Coordinator sales"]
-    API --> L["Logistics and tracking"]
-    API --> R["Receiving and settlement"]
-    S -->|transaction-bound contracts| M
-    S -->|transaction-bound contracts| L
-    M --> DB[("SQL Server")]
-    S --> DB
-    L --> DB
-    R --> DB
+    UI -->|HTTPS JSON| API["HarvestBridge · Presentation"]
+    API --> BLL["HarvestBridge.BLL · Business Logic"]
+    BLL --> DAL["HarvestBridge.DAL · Data Access"]
+    DAL --> DB[("SQL Server")]
 ```
 
 All endpoints pass through Mahir’s Identity and policy configuration. Separate queries supply the public catalogue, a buyer’s order milestones, and the assigned coordinator’s private location view. The business records, authorization checks and server-side amounts are authoritative across all portal screens.
 
-| Layer | Responsibility | Example |
+| Tier | Responsibility | Example |
 | --- | --- | --- |
 | Presentation | Validate wire shape and CSRF token, authenticate, apply policy and call one use case. Map result to a documented response. | A buyer accepts an identified quote version using their session. |
-| Application | Authorize the resource and coordinate transaction boundaries and module contracts. | Confirmation rechecks every buyer acceptance and reserves all resources in one unit of work. |
-| Domain | Express transitions, quantities, eligibility and calculations without HTTP or EF dependencies. | A produce advance is greater than 0% and at most 100% of the quoted produce value. |
-| Infrastructure | Configure EF mappings, unique constraints and locking. Implement domain/application ports. | A SQL Server adapter obtains ordered locks, records order lines and guards capacity updates. |
+| Business Logic | Apply resource access and business rules, produce DTOs, and coordinate use cases across modules. | Confirmation rechecks every buyer acceptance and reserves all resources in one unit of work. |
+| Data Access | Provide the shared EF Core context, repositories, mappings, migrations, and transaction handling. | SQL Server locks guard order and capacity updates. |
 
 Use the case study’s patterns where they solve a concrete problem. Rafayet’s **Builder** creates a validated immutable harvest draft and keeps publication separate from catalogue queries. Mahir applies **dependency inversion** to shipment confirmation through an allocation transaction interface. Ahnaf’s **Abstract Factory** pairs an eligibility check and an intake checklist for the same storage profile and version. Chinmay’s **Factory Method** supplies HTML and CSV creators for one immutable receipt. These choices support SRP, DIP and OCP in the original teaching examples.
 
-## Planned repository layout
+## Repository layout
 
-The API lives in `backend/` and the Next.js portal lives in `frontend/`. The module and test folders below show where to add each feature. Keep one ASP.NET Core project initially, with module boundaries enforced by code review and integration tests.
+The .NET projects follow the course’s Tier_B structure. The Web API in `Presentation/Api/` references `HarvestBridge.BLL` in `BusinessLogic/`, which references `HarvestBridge.DAL` in `DataAccess/`. `Program.cs` registers the business tier, and the business tier registers data access. The Next.js portal in `Presentation/Portal/` calls the Web API. [Tier_B reference](https://github.com/hamid-aiub/.Net_B_Fall_26-27/tree/main/Tier_B)
 
 ```text
 HarvestBridge.slnx
-backend/
-  HarvestBridge.Api.csproj
-  Program.cs                     host, policies, DI registrations
-  Platform/
-    Identity/                    Identity mappings, login, policies, actor context
-    Persistence/                 HarvestBridgeDbContext, transaction runner, Migrations/
-    Http/                        Problem Details, idempotency and ETag helpers
-  Modules/
-    Marketplace/                 Rafayet
-    Sales/                       Mahir
-    Logistics/                   Ahnaf, including Tracking/
-    Settlement/                  Chinmay
-    <module>/                    convention for each directory above
-      Contracts/                 public DTOs and interfaces for other modules
-      Api/                       versioned endpoints and resource-policy calls
-      Application/               commands, queries and orchestration
-      Domain/                    entities, value objects and rules
-      Infrastructure/            EF configurations, repositories and adapters
-frontend/
-  src/app/                       Next.js pages and layouts
-  src/auth/                      session, CSRF and role-aware navigation (Mahir)
-  src/features/                  marketplace/, sales/, logistics/, settlement/
+Presentation/
+  Api/
+    HarvestBridge.csproj         ASP.NET Core Web API
+    Program.cs                   host and middleware
+    Controllers/                 versioned HTTP endpoints
+  Portal/
+    src/app/                     Next.js pages and layouts
+    src/lib/api.ts               API requests and session/CSRF handling
+    src/features/                portal views by feature
+BusinessLogic/
+  HarvestBridge.BLL.csproj
+  DependencyInjection.cs
+  DTOs/                          request and response contracts
+  Services/                      Identity, Sales and Settlement use cases
+DataAccess/
+  HarvestBridge.DAL.csproj
+  DependencyInjection.cs
+  EF/                            shared context and entity mappings
+  Model/                         persisted entities
+  Migrations/                    SQL Server migration history and snapshot
+  Repositories/                  queries, writes, locks and command transactions
 tests/
-  HarvestBridge.UnitTests/       pure calculations, builders, state transitions
-  HarvestBridge.IntegrationTests/ real SQL Server, HTTP policies, concurrency, retries
-docs/                            blueprint and acceptance fixtures
+  HarvestBridge.IntegrationTests/ isolated HTTP workflows and SQL Server opt-ins
+docs/                            design and acceptance scenarios
 ```
 
-Within a module, API handlers call application services. The domain depends only on business types. Infrastructure implements the owning module’s interfaces. Other modules import only its `Contracts/` types. Each owner configures their own entities. Mahir registers those configurations on one scoped `HarvestBridgeDbContext` derived from the Identity context. Schema names distinguish owners inside one database. A shared transaction may call several owners’ adapters on that same context and connection. Adapters return typed facts and errors and leave the commit to the outer use case.
+Place each feature’s endpoints in `Controllers`, use cases and DTOs in the BLL, and entities, EF mappings, and repositories in the DAL. Use module contracts for cross-feature handoffs. Each owner configures their own entities on one scoped `HarvestBridgeDbContext`. Schema names distinguish owners inside one database. A shared transaction may call several owners’ adapters on that same context and connection. Adapters return typed facts and errors and leave the commit to the command runner.
+
+For `GET /api/v1/orders/{orderId}/settlement`, the controller calls the settlement service. The service checks order access and calculates the buyer’s balance using the records fetched by the settlement repository. [Controller](../Presentation/Api/Controllers/SettlementController.cs) · [Service](../BusinessLogic/Services/Settlement/SettlementService.cs) · [Repository](../DataAccess/Repositories/SettlementRepository.cs)
 
 ## Mahir’s Identity implementation
 
@@ -89,11 +81,11 @@ Within a module, API handlers call application services. The domain depends only
 
 An anonymous visitor may browse the public catalogue and use account entry endpoints. Treat role claims as the first check. For example, a coordinator assigned to another truck cannot fetch its coordinates, and a buyer on the same truck cannot see another buyer’s lines. The end-to-end refusal matrix belongs to Mahir, with fixtures contributed by each module owner. [Acceptance scenarios](acceptance.md)
 
-### Applying the backend resource policy
+### Applying the resource policy
 
-After loading the requested record, construct a `ParticipantResource` from its stored cooperative, owner, assignment, or provider relationship. Call `IAuthorizationService.AuthorizeAsync(User, resource, ParticipantResourcePolicy.Name)`. For an operation inside the shared transaction, verify the current actor and apply `resource.Allows(actor)` to the records read under the transaction's locks. The plan controller uses this same rule for reads and writes.
+The business tier constructs a `ParticipantResource` from the stored cooperative, owner, assignment, or provider relationship and checks `resource.Allows(actor)`. For a transactional write, check the records read under the transaction's locks. HTTP handlers with a loaded resource can apply the same rule through `IAuthorizationService.AuthorizeAsync(User, resource, ParticipantResourcePolicy.Name)`. [HTTP policy](../Presentation/Api/Http/ParticipantResourcePolicy.cs) · [Business rule](../BusinessLogic/Services/Identity/ParticipantResource.cs)
 
-Marketplace supplies the stored farmer or buyer ID. Logistics resolves a vehicle or bay's provider and loads the actor's matching staff row. Starting driver sharing requires current provider membership and assignment on a dispatched trip. Submitting a fix and reading live coordinates also require an open session matching the trip, driver, and assignment revision. The caller's linkage, commercial state, consent, and custody checks remain part of the owning use case. [Resource policy implementation](../backend/Platform/Identity/ParticipantResource.cs)
+Marketplace supplies the stored farmer or buyer ID. Logistics resolves a vehicle or bay's provider and loads the actor's matching staff row. Starting driver sharing requires current provider membership and assignment on a dispatched trip. Submitting a fix and reading live coordinates also require an open session matching the trip, driver, and assignment revision. The owning use case checks the caller's linkage, commercial state, consent, and custody.
 
 The HTTP test matrix has 36 denial cases. The two quote acceptance routes contribute six on the Sales branch. The other 30 exercise Marketplace's direct and linked operations for reading, amending, or cancelling a request and editing or withdrawing a lot. Run those against the Marketplace endpoints when that module is integrated. [Authorization acceptance matrix](acceptance.md#authorization-evidence)
 

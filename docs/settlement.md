@@ -4,15 +4,15 @@ A buyer may receive less produce than the truck dispatched, or reject some deliv
 
 ## Start here
 
-Settlement is already part of the shared ASP.NET Core backend on `Mahir`. The merged work includes Chinmay's receipt calculations and exports, and the `Settlement` migration created all five tables on the shared SQL Server. Work from `origin/Mahir` and make changes in the existing module. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
+Settlement is already part of the shared ASP.NET Core API on `Mahir`. The merged work includes Chinmay's receipt calculations and exports, and the `Settlement` migration created all five tables on the shared SQL Server. Work from `origin/Mahir` and make changes in the existing module. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
 
 | If you need to change | Start in |
 | --- | --- |
-| Payment validation, receiving or disputes | [SettlementController.cs](../backend/Modules/Settlement/SettlementController.cs) and the handlers it calls |
-| Receipt math or document layout | [ReceiptPricing.cs](../backend/Modules/Settlement/ReceiptPricing.cs) and [Exports](../backend/Modules/Settlement/Exports) |
-| Current balance, cancellation credit or pickup clearance | [SettlementLedger.cs](../backend/Modules/Settlement/SettlementLedger.cs) |
-| Buyer and coordinator forms | [Settlement.tsx](../frontend/src/features/settlement/Settlement.tsx) |
-| Persistence or integration tests | [SettlementModel.cs](../backend/Modules/Settlement/SettlementModel.cs) and [SettlementWorkflowTests.cs](../tests/HarvestBridge.IntegrationTests/Sales/SettlementWorkflowTests.cs) |
+| Payment validation, receiving or disputes | [SettlementController.cs](../Presentation/Api/Controllers/SettlementController.cs) and the handlers it calls |
+| Receipt math or document layout | [ReceiptPricing.cs](../BusinessLogic/Services/Settlement/ReceiptPricing.cs) and [Exports](../BusinessLogic/Services/Settlement/Exports) |
+| Current balance, cancellation credit or pickup clearance | [SettlementLedger.cs](../BusinessLogic/Services/Settlement/SettlementLedger.cs) |
+| Buyer and coordinator forms | [Settlement.tsx](../Presentation/Portal/src/features/settlement/Settlement.tsx) |
+| Persistence or integration tests | [SettlementModel.cs](../DataAccess/EF/SettlementModel.cs) and [SettlementWorkflowTests.cs](../tests/HarvestBridge.IntegrationTests/Sales/SettlementWorkflowTests.cs) |
 
 1. Run the [settlement fixture tests](#test-the-integration) before changing a handler. They exercise the real login, Sales and Settlement modules with test-only Marketplace and Logistics adapters.
 2. Work with Ahnaf on the [shipment evidence handoff](#transactions-and-integration). For a confirmed order, live receiving needs Logistics to provide each line's actual dispatch weight and record `Received`. The shared API and tables are ready for that connection.
@@ -90,15 +90,15 @@ Before receipt issuance, the portal uses `lines[].dispatchedG` to open the recei
 
 | Boundary | Behavior |
 | --- | --- |
-| Sales → Settlement | [SettlementOrderFacts](../backend/Modules/Sales/Orders/SettlementOrderFacts.cs) supplies the owner, assigned coordinator and frozen line facts, including booked net grams, price, required advance and charges. Settlement reads this snapshot after confirmation. |
+| Sales → Settlement | [SettlementOrderFacts](../BusinessLogic/Services/Sales/Contracts/SettlementOrderFacts.cs) supplies the owner, assigned coordinator and frozen line facts, including booked net grams, price, required advance and charges. Settlement reads this snapshot after confirmation. |
 | Logistics → `IAdvanceGate.EnsureCollectableAsync(scope, orderLineId, ct)` | Call after taking the plan lock and before writing collection. The gate checks the confirmed state and advances for that exact line, including a zero requirement for cash on delivery. Gate and collection share the transaction. |
 | Settlement → `ISettlementShipmentEvidence.GetDispatchFactsAsync(scope, orderId, ct)` | Return one `DispatchedLine` per dispatched source on the order. Each carries a Sales `OrderLineId` and verified `DispatchedG` greater than zero and at most the booked grams. The receipt endpoint waits until the entire order has evidence. |
 | Settlement → `ISettlementShipmentEvidence.AppendReceivedAsync(scope, orderId, lineIds, ct)` | Record the `Received` milestones using the supplied context and transaction. Leave the commit to the command runner. A failure rolls back the receipt and milestones together. A replay after commit returns the same receipt. |
 | Sales → `ISettlementOrders.RecordCancellationAsync(scope, orderId, actor, reason, ct)` | On final pre-dispatch cancellation, record the refundable cash already paid. Close collection and incoming payments for the cancelled order. Actual refunds may draw down the available credit. A dispatch-wins or custody dispute follows the coordinator's resolution workflow. |
 
-See the [current Settlement interfaces](../backend/Modules/Settlement/SettlementContracts.cs) and the [test adapter](../tests/HarvestBridge.IntegrationTests/Sales/FixtureSettlementEvidence.cs). Ahnaf registers the real `ISettlementShipmentEvidence` as a scoped service and makes `Received` visible through `ILogisticsOrderAllocation.ShipmentProgressAsync`. Chinmay can then verify that the portal refreshes the order timeline and that the final receipt can complete the plan once other custody and dispute conditions are satisfied.
+See the [current Settlement interfaces](../BusinessLogic/Services/Settlement/SettlementContracts.cs) and the [test adapter](../tests/HarvestBridge.IntegrationTests/Sales/FixtureSettlementEvidence.cs). Ahnaf registers the real `ISettlementShipmentEvidence` as a scoped service and makes `Received` visible through `ILogisticsOrderAllocation.ShipmentProgressAsync`. Chinmay can then verify that the portal refreshes the order timeline and that the final receipt can complete the plan once other custody and dispute conditions are satisfied.
 
-For payment, receipt, cancellation or refund, take the plan lock first, then affected order rows in ascending order as needed. Reuse the host's transaction. The [payment handler](../backend/Modules/Settlement/SettlementPayments.cs) takes a transaction-owned SQL Server lock for the normalized reference and compares the original order, line, kind, method, amount and occurrence time after authorization. Each advance voucher covers one confirmed line. Record a distinct reference for each installment. Cap advances at the confirmed obligation and require available credit for a refund. Partial acceptance or an excess delivery payment can still create a credit.
+For payment, receipt, cancellation or refund, take the plan lock first, then affected order rows in ascending order as needed. Reuse the host's transaction. The [payment handler](../BusinessLogic/Services/Settlement/SettlementPayments.cs) takes a transaction-owned SQL Server lock for the normalized reference and compares the original order, line, kind, method, amount and occurrence time after authorization. Each advance voucher covers one confirmed line. Record a distinct reference for each installment. Cap advances at the confirmed obligation and require available credit for a refund. Partial acceptance or an excess delivery payment can still create a credit.
 
 Enforce these payment transitions under the same plan and order locks.
 

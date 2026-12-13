@@ -2,5 +2,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/HarvestBridge.IntegrationTests/HarvestBridge.IntegrationTests.csproj" />
   </Folder>
-  <Project Path="backend/HarvestBridge.Api.csproj" />
+  <Project Path="Presentation/Api/HarvestBridge.csproj" />
+  <Project Path="BusinessLogic/HarvestBridge.BLL.csproj" />
+  <Project Path="DataAccess/HarvestBridge.DAL.csproj" />
 </Solution>

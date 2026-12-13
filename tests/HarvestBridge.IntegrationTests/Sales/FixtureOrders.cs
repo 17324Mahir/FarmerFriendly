@@ -1,7 +1,7 @@
-using HarvestBridge.Api.Modules.Sales;
-using HarvestBridge.Api.Modules.Sales.Contracts;
-using HarvestBridge.Api.Modules.Sales.Orders;
-using HarvestBridge.Api.Platform.Identity;
+using HarvestBridge.BLL.Services.Sales.Contracts;
+using HarvestBridge.BLL.Services.Sales.Orders;
+using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.DAL.Model;
 using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.IntegrationTests.Sales;

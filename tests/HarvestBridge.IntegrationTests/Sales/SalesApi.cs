@@ -1,8 +1,8 @@
-using HarvestBridge.Api.Modules.Sales.Contracts;
-using HarvestBridge.Api.Modules.Sales.Planning;
-using HarvestBridge.Api.Modules.Settlement;
-using HarvestBridge.Api.Platform.Identity;
-using HarvestBridge.Api.Platform.Persistence;
+using HarvestBridge.BLL.Services.Sales.Contracts;
+using HarvestBridge.BLL.Services.Sales.Planning;
+using HarvestBridge.BLL.Services.Settlement;
+using HarvestBridge.DAL.EF;
+using HarvestBridge.DAL.Model;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;

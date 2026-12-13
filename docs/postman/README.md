@@ -1,10 +1,10 @@
-# Mahir’s backend collection
+# Mahir’s API collection
 
 Import `HarvestBridge.Mahir.postman_collection.json` in Postman and select a local environment. The collection uses HTTPS cookies and renews the CSRF token after each sign-in. Keep the cookie jar enabled. Use local environment values for `coordinatorEmail`, `coordinatorPassword`, `buyerAEmail`, `buyerAPassword`, `buyerBEmail` and `buyerBPassword`. Use the account that owns each request and the coordinator assigned to the trip.
 
 ## Run the Appendix A sequence
 
-1. Start the API with the HTTPS launch profile. Set `baseUrl` if the port differs. The account requests cover session bootstrap, login, logout and optional public registration.
+1. From the repository root, start the API with `dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile https`. Set `baseUrl` if the port differs. The account requests cover session bootstrap, login, logout and optional public registration.
 2. On an integrated development database, prepare the two open requests, three lots, trip and storage day described in [the acceptance fixture](../acceptance.md). Set the request, lot, trip and bay-day IDs and the two quoted request ETags in the collection variables. A new run needs fresh open requests.
 3. Run folder 1 through **Create draft**. Have the transport operator approve the BDT 4,000 fare for that plan and trip. Set `fare` to the returned fare offer ID and continue with the remaining requests in folder 1.
 4. Run folders 2–5 in order using the same collection variables. The scripts retain the issued quote/version IDs, ETags and order IDs. Confirmation replay uses the exact previous key and precondition. Buyer A’s two privacy checks expect HTTP 403.

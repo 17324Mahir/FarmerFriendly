@@ -49,15 +49,15 @@ Get the SSH host fingerprint from the VM's administrative session, for example w
 | `HarvestBridgeRuntime` | Reads Identity, writes account-registration and login data, and reads and writes the business schemas. |
 | `HarvestBridgeProvisioner` | Creates verified participant accounts. Add narrowly scoped provider membership grants when the Logistics adapter is integrated. |
 
-The role grants in this database are separate from participant roles in the application. The team's runtime logins have direct access to development data, so keep this database limited to synthetic records. Standard application users sign in through the frontend.
+The role grants in this database are separate from participant roles in the application. The team's runtime logins have direct access to development data, so keep this database limited to synthetic records. Standard application users sign in through the portal.
 
 ### Apply migrations
 
-Use the connection string format below with the migration login. Inject it as `ConnectionStrings__HarvestBridge` into the shell that runs the migration, then clear the variable. On Windows you can also generate the idempotent script from the repository root and execute it in SSMS using the migration login with `HarvestBridge` selected.
+Use the connection string format below with the migration login. The EF commands target the DAL migration project and start through the API project, which provides configuration. Inject the connection as `ConnectionStrings__HarvestBridge` into the shell that runs the migration, then clear the variable. On Windows you can also generate the idempotent script from the repository root and execute it in SSMS using the migration login with `HarvestBridge` selected.
 
 ```sh
 dotnet tool restore
-dotnet ef migrations script --project backend --idempotent --output harvestbridge-migrations.sql
+dotnet ef migrations script --project DataAccess --startup-project Presentation/Api/HarvestBridge.csproj --idempotent --output harvestbridge-migrations.sql
 ```
 
 On macOS, this runs the direct update in Bash or Zsh without changing the saved runtime connection.
@@ -66,7 +66,7 @@ On macOS, this runs the direct update in Bash or Zsh without changing the saved 
 printf 'Migration SQL connection string: '
 IFS= read -rs harvest_bridge_migration_connection
 printf '\n'
-ConnectionStrings__HarvestBridge="$harvest_bridge_migration_connection" dotnet ef database update --project backend
+ConnectionStrings__HarvestBridge="$harvest_bridge_migration_connection" dotnet ef database update --project DataAccess --startup-project Presentation/Api/HarvestBridge.csproj
 unset harvest_bridge_migration_connection
 ```
 
@@ -90,7 +90,7 @@ Announce the schema update to the team and have one migration operator run it. C
 
    ```sh
    python3 -c 'import getpass, json; print(json.dumps({"ConnectionStrings:HarvestBridge": getpass.getpass("SQL connection string: ")}))' |
-     dotnet user-secrets set --project backend
+     dotnet user-secrets set --project Presentation/Api/HarvestBridge.csproj
    ```
 
    On Windows, use the IDE's **Manage User Secrets** action or the equivalent prompt in PowerShell 7.
@@ -99,16 +99,16 @@ Announce the schema update to the team and have one migration operator run it. C
    $harvestBridgeSqlConnection = Read-Host 'SQL connection string' -MaskInput
    @{ 'ConnectionStrings:HarvestBridge' = $harvestBridgeSqlConnection } |
        ConvertTo-Json -Compress |
-       dotnet user-secrets set --project backend
+       dotnet user-secrets set --project Presentation/Api/HarvestBridge.csproj
    Remove-Variable harvestBridgeSqlConnection
    ```
 
-3. From the project root, run `dotnet dev-certs https --trust` once and start the API with `dotnet run --project backend --launch-profile https`. Open `https://localhost:7062/api/v1/health/ready` and check for HTTP 200. Register a synthetic Buyer or Farmer through the app. A teammate can sign in to the same test account through their local API to confirm both APIs use the shared database. The Postman collection contains the account requests and cookie/CSRF setup. [Postman setup](postman/README.md)
+3. From the project root, run `dotnet dev-certs https --trust` once and start the API with `dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile https`. Open `https://localhost:7062/api/v1/health/ready` and check for HTTP 200. Register a synthetic Buyer or Farmer through the app. A teammate can sign in to the same test account through their local API to confirm both APIs use the shared database. The Postman collection contains the account requests and cookie/CSRF setup. [Postman setup](postman/README.md)
 
 To provision a coordinator, temporarily use the provisioning connection for the command below. It prompts for the participant's password. Provider staff provisioning uses the same command with the intended role and `--provider-id` after Logistics supplies the provider adapter.
 
 ```sh
-dotnet run --project backend --launch-profile https -- provision-participant \
+dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile https -- provision-participant \
   --role Coordinator --email 'coordinator@example.test' --display-name 'Cooperative Coordinator'
 ```
 

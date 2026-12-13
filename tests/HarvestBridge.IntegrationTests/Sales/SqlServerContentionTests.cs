@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
-using HarvestBridge.Api.Modules.Sales;
-using HarvestBridge.Api.Platform.Persistence;
+using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.DAL.EF;
+using HarvestBridge.DAL.Model;
 using Microsoft.EntityFrameworkCore;
 using Xunit.Abstractions;
 using static HarvestBridge.IntegrationTests.Sales.FixtureModules;

@@ -1,10 +1,10 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
-using HarvestBridge.Api.Modules.Sales;
-using HarvestBridge.Api.Platform.Http;
-using HarvestBridge.Api.Platform.Identity;
-using HarvestBridge.Api.Platform.Persistence;
+using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.DAL.EF;
+using HarvestBridge.DAL.Model;
+using HarvestBridge.DAL.Repositories;
 using HarvestBridge.IntegrationTests.Sales;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,6 +1,6 @@
-using HarvestBridge.Api.Platform.Identity;
-using HarvestBridge.Api.Platform.Identity.Provisioning;
-using HarvestBridge.Api.Platform.Persistence;
+using HarvestBridge.BLL.Services.Identity.Provisioning;
+using HarvestBridge.DAL.EF;
+using HarvestBridge.DAL.Model;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;

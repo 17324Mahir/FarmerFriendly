@@ -1,5 +1,5 @@
 using System.Text.Json;
-using HarvestBridge.Api.Platform.Http;
+using HarvestBridge.DAL.Serialization;
 
 namespace HarvestBridge.IntegrationTests;
 

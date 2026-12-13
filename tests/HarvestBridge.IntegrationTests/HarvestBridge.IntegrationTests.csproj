@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
-    <ProjectReference Include="../../backend/HarvestBridge.Api.csproj" />
+    <ProjectReference Include="../../Presentation/Api/HarvestBridge.csproj" />
   </ItemGroup>
 
 </Project>

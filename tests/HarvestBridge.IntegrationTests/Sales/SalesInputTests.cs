@@ -1,5 +1,6 @@
 using System.Net;
-using HarvestBridge.Api.Modules.Sales;
+using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.DAL.Model;
 using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.IntegrationTests.Sales;

@@ -2,15 +2,17 @@
 
 HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce from several farms and share a truck across buyers. A farmer lists a lot and its payment terms. A buyer requests a quantity and delivery window. The cooperative coordinator finds compatible lots, prices the freight and any storage, and sends each buyer their own quote. Only the assigned coordinator can turn the buyers’ acceptances into confirmed orders.
 
-**Backend status.** The API supports accounts, shipment planning, quotes, orders and settlement. The EF migrations create the Identity, Sales and Settlement schemas on SQL Server. The settlement module records payment evidence, issues immutable receipts and exports HTML and CSV. Workflow tests supply synthetic Marketplace and Logistics records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
+**API status.** The API supports accounts, shipment planning, quotes, orders and settlement. The EF migrations create the Identity, Sales and Settlement schemas on SQL Server. The settlement module records payment evidence, issues immutable receipts and exports HTML and CSV. Workflow tests supply synthetic Marketplace and Logistics records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
 
 ## Start here if you’re on the team
 
 Create your feature branch from `origin/Mahir` and target `Mahir` in your pull request. Follow the [team quick start](docs/team-workflow.md#quick-start) to run the existing tests, connect to the shared SQL Server and find the implementation guide for your module.
 
-## Run the backend
+## Run the API
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) at the version in `global.json` or a later patch in its feature band. From the repository root, restore the pinned EF tool and run the backend tests.
+HarvestBridge follows the course’s Tier_B project structure. `Presentation/` contains the ASP.NET Core API and Next.js portal. `BusinessLogic/` contains services and DTOs, and `DataAccess/` contains EF Core models, repositories, and migrations. [Project layout](docs/architecture.md#repository-layout)
+
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) at the version in `global.json` or a later patch in its feature band. From the repository root, restore the pinned EF tool and run the integration tests.
 
 ```sh
 dotnet tool restore
@@ -20,7 +22,7 @@ dotnet test HarvestBridge.slnx
 For the shared course database, follow the [Windows VM and SQL Server setup](docs/windows-sql-server.md). Each developer uses a named SQL login and sets `ConnectionStrings:HarvestBridge` in their local .NET User Secrets. Mahir applies migrations with the separate migration login. After connecting to the database, start the API with HTTPS.
 
 ```sh
-dotnet run --project backend --launch-profile https
+dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile https
 ```
 
 The API listens at `https://localhost:7062`. `GET /api/v1/health/ready` checks the database connection, applied migrations and required seed data. To test accounts in Postman, call `GET /api/v1/auth/session`, retain its cookies, and send the returned `csrfToken` as the `X-CSRF-TOKEN` header on account POSTs. Fetch a fresh session after login or logout. [Account request and response contracts](docs/contracts.md#accounts-and-coordinator-endpoints)
@@ -28,7 +30,7 @@ The API listens at `https://localhost:7062`. `GET /api/v1/health/ready` checks t
 Farmers and buyers can register through the API. A deployment operator can create a verified coordinator with the command below. It prompts for the initial password. The connecting database principal must belong to `db_owner` or the deployment-managed `HarvestBridgeProvisioner` role with the necessary data permissions. Transport operators, storage operators and drivers also require `--provider-id` and the Logistics membership adapter.
 
 ```sh
-dotnet run --project backend --launch-profile https -- provision-participant \
+dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile https -- provision-participant \
   --role Coordinator --email 'coordinator@example.test' --display-name 'Cooperative Coordinator'
 ```
 
@@ -36,10 +38,10 @@ The Postman collection follows a two-buyer shipment from request claims to order
 
 ## Run the portal locally
 
-Keep the API running on its HTTPS profile. In a second terminal, open `frontend` and start the Next.js development server. On this project’s Mac, Node 26 loads the public ASP.NET development certificate for the loopback API connection.
+Keep the API running on its HTTPS profile. In a second terminal, open `Presentation/Portal` and start the Next.js development server. On this project’s Mac, Node 26 loads the public ASP.NET development certificate for the loopback API connection.
 
 ```sh
-cd frontend
+cd Presentation/Portal
 npm ci
 npm run dev -- --hostname localhost --port 3000
 ```
@@ -48,7 +50,7 @@ Open [the cooperative workspace](http://localhost:3000). Sign in as a provisione
 
 ### Review the six workspaces
 
-You can run the frontend alone and select a role under **Explore workspaces**. The read-only previews use local examples from [the shared shipment](docs/acceptance.md) at different stages. They work without an account or database. They make no API calls, save no changes and never access device location. Select **Exit preview** to return to the live portal.
+You can run the portal alone and select a role under **Explore workspaces**. The read-only previews use local examples from [the shared shipment](docs/acceptance.md) at different stages. They work without an account or database. They make no API calls, save no changes and never access device location. Select **Exit preview** to return to the live portal.
 
 | Workspace | What to try |
 | --- | --- |
@@ -61,11 +63,11 @@ You can run the frontend alone and select a role under **Explore workspaces**. T
 
 **Integration status.** Live workflows require the [Marketplace and Logistics modules](docs/team-workflow.md). Settlement shares the API login and Sales order data. Receiving and advance clearance depend on Logistics for recorded dispatch, receipt and collection evidence. The team can run those paths with the [settlement integration fixture](docs/settlement.md#test-the-integration) while the real adapters are being connected.
 
-The frontend uses the Garden theme from [Hallmark](https://github.com/nutlope/hallmark) with the project's photographs. The trip map uses a simplified [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) outline stored locally.
+The portal uses the Garden theme from [Hallmark](https://github.com/nutlope/hallmark) with the project's photographs. The trip map uses a simplified [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) outline stored locally.
 
 ## Assignment requirements
 
-The submission requires a Web API with authentication and authorization, DTOs and mapping, three logical tiers, at least two models per user, and a complete Postman collection. Notion API documentation is optional. The [assignment checklist](docs/assignment-requirements.md) explains the implementation and test evidence to submit.
+The submission requires a Web API with authentication and authorization, DTOs and mapping, three tiers, at least two models per user, and a complete Postman collection. Notion API documentation is optional. The [assignment checklist](docs/assignment-requirements.md) explains the implementation and test evidence to submit.
 
 ## A delivery the system must support
 
@@ -88,7 +90,7 @@ The coordinator records any required produce or freight advance before collectio
 
 | When you need to… | Read |
 | --- | --- |
-| Place a controller, policy, service, mapping or portal screen | [Architecture, roles and planned folders](docs/architecture.md) |
+| Place a controller, policy, service, mapping or portal screen | [Architecture, roles and repository layout](docs/architecture.md) |
 | Follow a record from listing to order, or implement a safe retry | [SQL Server model and confirmation transaction](docs/database-and-confirmation.md) and the owning module’s handoff above |
 | Call an endpoint or connect your module to another owner | [HTTP and integration contracts](docs/contracts.md) |
 | Start a branch, prepare a migration change or hand a PR to Mahir | [Team workflow and merge order](docs/team-workflow.md) |

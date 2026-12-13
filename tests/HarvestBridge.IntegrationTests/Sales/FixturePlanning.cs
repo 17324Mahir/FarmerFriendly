@@ -1,6 +1,6 @@
-using HarvestBridge.Api.Modules.Sales;
-using HarvestBridge.Api.Modules.Sales.Planning;
-using HarvestBridge.Api.Platform.Persistence;
+using HarvestBridge.BLL.Services.Sales.Planning;
+using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.DAL.EF;
 using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.IntegrationTests.Sales;

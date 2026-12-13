@@ -2,7 +2,7 @@
 
 Mahir runs the pooled-order demonstration against the integrated ASP.NET Core API and a real SQL Server writer. Each teammate supplies the fixtures and assertions for their own module. The values below are expected results for the implementation phase. All money is BDT. Business dates for storage use Asia/Dhaka, while event timestamps use UTC.
 
-## Mahir’s backend verification · 5 December 2026
+## Mahir’s API verification · 5 December 2026
 
 | Environment | Observed result |
 | --- | --- |

@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text.Json;
-using HarvestBridge.Api.Modules.Sales;
-using HarvestBridge.Api.Modules.Sales.Contracts;
-using HarvestBridge.Api.Modules.Sales.Orders;
-using HarvestBridge.Api.Platform.Identity;
+using HarvestBridge.BLL.Services.Sales.Contracts;
+using HarvestBridge.BLL.Services.Sales.Orders;
+using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.DAL.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 

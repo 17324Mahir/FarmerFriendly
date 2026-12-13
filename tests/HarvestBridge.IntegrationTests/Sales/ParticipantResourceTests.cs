@@ -1,5 +1,7 @@
 using System.Security.Claims;
-using HarvestBridge.Api.Platform.Identity;
+using HarvestBridge.BLL.Services.Identity;
+using HarvestBridge.DAL.Model;
+using HarvestBridge.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;

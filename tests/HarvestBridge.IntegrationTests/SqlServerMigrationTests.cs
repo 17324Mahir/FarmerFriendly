@@ -1,6 +1,6 @@
 using System.Net;
-using HarvestBridge.Api.Platform.Identity;
-using HarvestBridge.Api.Platform.Persistence;
+using HarvestBridge.DAL.EF;
+using HarvestBridge.DAL.Model;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;

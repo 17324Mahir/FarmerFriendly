@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "HarvestBridge — Mahir backend",
+    "name": "HarvestBridge — Mahir API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Run the numbered folders in order on an integrated development database with the Appendix A inputs. The default scenario leaves the confirmed shipment available for receiving."
   },

@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
-using HarvestBridge.Api.Modules.Sales;
-using HarvestBridge.Api.Modules.Settlement;
+using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.BLL.Services.Settlement;
+using HarvestBridge.DAL.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

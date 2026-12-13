@@ -1,6 +1,6 @@
 # Team workflow and integration order
 
-Use `Mahir` as the integration branch. It contains the shared API, frontend and the applied Identity, Sales and Settlement migrations. Start feature work there and open pull requests back into `Mahir`. Mahir reviews shared code and handles the final merge into `main`. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
+Use `Mahir` as the integration branch. It contains the shared API, portal and the applied Identity, Sales and Settlement migrations. Start feature work there and open pull requests back into `Mahir`. Mahir reviews shared code and handles the final merge into `main`. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
 
 ## Quick start
 
@@ -12,7 +12,7 @@ For a fresh clone, choose the branch name for your work from the table below. Th
 git clone https://github.com/17324Mahir/FarmerFriendly.git
 cd FarmerFriendly
 git fetch origin
-git switch -c feature/rafayet-marketplace origin/Mahir
+git switch -c feature/rafayet-marketplace --no-track origin/Mahir
 ```
 
 | Owner | Feature branch | Open first |
@@ -21,7 +21,16 @@ git switch -c feature/rafayet-marketplace origin/Mahir
 | Ahnaf | `feature/ahnaf-logistics` | [Logistics and Tracking guide](logistics.md) |
 | Chinmay | `feature/chinmay-settlement-followup` | [Settlement follow-up](settlement.md#start-here) |
 
-If you already have a feature branch based on `Mahir`, fetch and merge `origin/Mahir` into that branch. If you have a standalone prototype, start from `origin/Mahir` and bring the relevant module files into the shared solution. The [Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1) shows how to carry over prototype code.
+If you already have a feature branch, switch to it and commit or stash your local edits before bringing in the new layout.
+
+```sh
+git fetch origin
+git merge origin/Mahir
+```
+
+If Git reports a conflict on a moved file, carry your feature changes into the file’s new location and resolve the conflict there. Move any new files left in the old directories into the corresponding tier. Put controllers in `Presentation/Api/`, portal screens in `Presentation/Portal/`, services and DTOs in `BusinessLogic/`, and EF models and repositories in `DataAccess/`. Run the solution tests before opening your pull request. [Repository layout](architecture.md#repository-layout)
+
+If you have a standalone prototype, start a feature branch from `origin/Mahir` and bring the relevant module files into the shared solution. [Settlement PR example](https://github.com/17324Mahir/FarmerFriendly/pull/1)
 
 ### Run the tests and the app
 
@@ -37,20 +46,21 @@ To use the live development database, send Mahir your name, current public IPv4 
 
 ```sh
 dotnet dev-certs https --trust
-dotnet run --project backend --launch-profile https
+dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile https
 ```
 
 Open [API readiness](https://localhost:7062/api/v1/health/ready). HTTP 200 confirms the connection and required migrations. If it returns 503, check that the VM and SSH tunnel are running and that your API checkout matches the shared schema. If readiness works and a particular route returns `module_unavailable`, check which adapter that workflow needs. The [local OpenAPI document](https://localhost:7062/openapi/v1.json) lists the routes currently registered in the development host.
 
 The existing portal runs at [localhost:3000](http://localhost:3000). Use the [portal setup and role previews](../README.md#run-the-portal-locally) to see the screens and request fields for your module. The previews use sample data and work offline.
 
-### Follow the shared backend patterns
+### Follow the tier conventions
 
 | When you add… | Use this existing pattern |
 | --- | --- |
-| A route and role check | Add a controller under `backend/Modules/<YourModule>/`. Use the existing role policies and check ownership or provider membership against the requested resource. Start with [SettlementController](../backend/Modules/Settlement/SettlementController.cs) and [ParticipantResource](../backend/Platform/Identity/ParticipantResource.cs). |
-| A model | Keep entities and EF configuration in your module. The shared host uses [HarvestBridgeDbContext](../backend/Platform/Persistence/HarvestBridgeDbContext.cs). [SettlementModel](../backend/Modules/Settlement/SettlementModel.cs) shows schema, keys and constraints. Ask Mahir to review context, migration and cross-module foreign-key changes. |
-| A write or an adapter | Use the shared [CommandRunner](../backend/Platform/Persistence/CommandRunner.cs). An adapter uses the context and open transaction it receives in `SalesScope`. The caller owns commit and retries. [OrderHandoffs](../backend/Modules/Sales/Orders/OrderHandoffs.cs) shows how the modules work together. |
+| A route and role check | Add a controller under `Presentation/Api/Controllers/`. Use the existing role policies and check ownership or provider membership against the requested resource in the business tier. Start with [SettlementController](../Presentation/Api/Controllers/SettlementController.cs) and [ParticipantResource](../BusinessLogic/Services/Identity/ParticipantResource.cs). |
+| A use case | Add the service and DTOs in `BusinessLogic/`. Use [SettlementService](../BusinessLogic/Services/Settlement/SettlementService.cs) to see how a service combines access checks, business rules, and the shared transaction. |
+| A model | Add entities under `DataAccess/Model` and EF mappings under `DataAccess/EF`. The shared host uses [HarvestBridgeDbContext](../DataAccess/EF/HarvestBridgeDbContext.cs). [SettlementModel](../DataAccess/EF/SettlementModel.cs) shows schema, keys and constraints. Ask Mahir to review context, migration and cross-module foreign-key changes. |
+| A write or an adapter | Use the shared [CommandRunner](../DataAccess/Repositories/CommandRunner.cs). An adapter uses the context and open transaction it receives in `SalesScope`. The caller owns commit and retries. [OrderHandoffs](../BusinessLogic/Services/Sales/Orders/OrderHandoffs.cs) shows how the modules work together. |
 | An HTTP test | Use the host’s test accounts, session cookie and `X-CSRF-TOKEN`. Send a UUID in `Idempotency-Key` for commercial writes and pass `If-Match` when editing a versioned resource. Use the [wire types and error codes](contracts.md) and the [Postman setup](postman/README.md). |
 
 Use the shared VM for team smoke tests with synthetic records. Run destructive setup, concurrency and rollback tests in an isolated test database. Mahir reviews and applies migrations to the shared database. [SQL Server test setup](postman/README.md#automated-evidence)
@@ -84,7 +94,7 @@ The `CoordinatorSales` migration installs Mahir’s ten sales tables after `Init
 | Ahnaf | `ISalesLogistics` for trip, fare and bay-day facts. `ILogisticsOrderAllocation` for bookings, custody evidence and buyer-visible milestones. `IProviderStaffProvisioning` for verified operator or driver membership. |
 | Chinmay | The shared host registers `ISettlementOrders` for settlement summaries and final cancellation records. Settlement reads frozen Sales terms inside the shared transaction. |
 
-Register adapters as scoped services. Logistics also implements `ISettlementShipmentEvidence` for actual dispatch weights and Received milestones, and calls Settlement’s `IAdvanceGate` before collection. A mutation must use the supplied database context and open transaction. Sales commits after every participating module succeeds. Until a required adapter is registered, the affected command returns HTTP 503 with code `module_unavailable`. The real host never seeds demonstration inventory. [Planning ports](../backend/Modules/Sales/Planning/PlanningPorts.cs) · [Order ports](../backend/Modules/Sales/Orders/ModuleOrderContracts.cs) · [Settlement ports](../backend/Modules/Settlement/SettlementContracts.cs) · [Postman and test setup](postman/README.md)
+Register adapters as scoped services. Logistics also implements `ISettlementShipmentEvidence` for actual dispatch weights and Received milestones, and calls Settlement’s `IAdvanceGate` before collection. A mutation must use the supplied database context and open transaction. Sales commits after every participating module succeeds. Until a required adapter is registered, the affected command returns HTTP 503 with code `module_unavailable`. The real host never seeds demonstration inventory. [Planning ports](../BusinessLogic/Services/Sales/Planning/PlanningPorts.cs) · [Order ports](../BusinessLogic/Services/Sales/Contracts/ModuleOrderContracts.cs) · [Settlement ports](../BusinessLogic/Services/Settlement/SettlementContracts.cs) · [Postman and test setup](postman/README.md)
 
 ### Rafayet — Marketplace
 
