@@ -1,5 +1,5 @@
-export type PreviewRole = "Coordinator" | "Buyer" | "Farmer" | "TransportOperator" | "StorageOperator" | "Driver";
-export type ParticipantRole = PreviewRole | "Admin";
+export type ParticipantRole =
+  "Coordinator" | "Buyer" | "Farmer" | "TransportOperator" | "StorageOperator" | "Driver" | "Admin";
 
 export type Session = {
   authenticated: boolean;
@@ -17,20 +17,19 @@ export type RequestOptions = {
 };
 export type ApiResponse<T> = { data: T; etag: string | null };
 
-export const previewRoles = {
+export const roles = {
   Farmer: "Farmer",
   Buyer: "Buyer",
   Coordinator: "Coordinator",
   TransportOperator: "Transport operator",
   StorageOperator: "Storage operator",
   Driver: "Driver",
-} satisfies Record<PreviewRole, string>;
+  Admin: "Admin",
+} satisfies Record<ParticipantRole, string>;
 
-export const roles = { ...previewRoles, Admin: "Admin" } satisfies Record<ParticipantRole, string>;
-
-export function previewRole(): PreviewRole | null {
+export function previewRole(): ParticipantRole | null {
   const value = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview");
-  return value && Object.hasOwn(previewRoles, value) ? (value as PreviewRole) : null;
+  return value && Object.hasOwn(roles, value) ? (value as ParticipantRole) : null;
 }
 type ProblemDetails = { title?: string; code?: string; errors?: Record<string, string[]> };
 
@@ -104,6 +103,14 @@ function resetBootstrap() {
 }
 
 export function getSession(): Promise<Session> {
+  const role = previewRole();
+  if (role) {
+    return Promise.resolve({
+      authenticated: true,
+      csrfToken: "",
+      user: { id: 1, displayName: "Sample account", role },
+    });
+  }
   if (!bootstrap) {
     const current = generation;
     bootstrap = request<Session>("/api/v1/auth/session", { headers: { Accept: "application/json" } })

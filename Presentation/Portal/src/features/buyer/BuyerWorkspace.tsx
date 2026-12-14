@@ -300,9 +300,9 @@ function QuoteLookup({ initial }: { initial?: string }) {
   );
 }
 
-function BuyerOrders() {
+function BuyerOrders({ initialOrderId }: { initialOrderId?: string }) {
   const orders = useList<Order>("/orders");
-  const [orderId, open] = useState<string | null>(null);
+  const [orderId, open] = useState<string | null>(initialOrderId ?? null);
   const selected = useRead<Detail>(orderId ? "/orders/" + orderId : null);
 
   function refresh() {
@@ -392,7 +392,15 @@ function BuyerOrders() {
   );
 }
 
-export default function BuyerWorkspace({ view, requestId }: { view?: View; requestId?: string }) {
+export default function BuyerWorkspace({
+  view,
+  requestId,
+  orderId,
+}: {
+  view?: View;
+  requestId?: string;
+  orderId?: string;
+}) {
   const [selected, setSelected] = useState<View>("quotes");
   return (
     <div className={styles.workspace}>
@@ -409,7 +417,7 @@ export default function BuyerWorkspace({ view, requestId }: { view?: View; reque
       {(view || selected) === "quotes" ? (
         <QuoteLookup initial={requestId ?? (previewRole() ? "101" : undefined)} />
       ) : (
-        <BuyerOrders />
+        <BuyerOrders key={orderId} initialOrderId={orderId} />
       )}
     </div>
   );

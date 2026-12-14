@@ -5,12 +5,10 @@ import { ArrowLeft, BookOpen, LogOut, Menu, Plus, UserRound, X } from "lucide-re
 import {
   getSession,
   previewRole,
-  previewRoles,
   roles,
   signOut,
   type Session,
   type ParticipantRole,
-  type PreviewRole,
 } from "@/lib/api";
 import AccountPanel from "@/features/account/AccountPanel";
 import Participants from "@/features/admin/Participants";
@@ -147,7 +145,7 @@ export default function Workspace() {
     [sessionError, setSessionError] = useState("");
   const [modal, setModal] = useState<"account" | "join" | "guide" | null>(null),
     [notice, setNotice] = useState("");
-  const [preview, setPreview] = useState<PreviewRole | null>(null);
+  const [preview, setPreview] = useState<ParticipantRole | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const version = useRef(0);
   const refresh = useCallback(async () => {
@@ -155,9 +153,7 @@ export default function Workspace() {
     const role = previewRole();
     setPreview(role);
     try {
-      const next = role
-        ? { authenticated: true, csrfToken: "", user: { id: 1, displayName: "Sample account", role } }
-        : await getSession();
+      const next = await getSession();
       if (n === version.current) {
         setSession(next);
         setSessionError("");
@@ -215,6 +211,7 @@ export default function Workspace() {
   const isHome = !slug;
   const canRead = slug && links.some((l) => l.slug === slug);
   const showAccount = () => {
+    if (previewRole()) return;
     setPending(null);
     setModal("account");
   };
@@ -266,7 +263,7 @@ export default function Workspace() {
         />
       ) : (
         <PublicHome
-          logistics={hash === "workspaces/logistics"}
+          hash={hash}
           onGuide={showGuide}
           onSignIn={showAccount}
           onJoin={() => setModal("join")}
@@ -309,7 +306,12 @@ export default function Workspace() {
       if (slug === "participants") return <Participants />;
       if (role === "Buyer")
         return (
-          <BuyerWorkspace key={user.id} view={slug === "quotes" ? "quotes" : "orders"} requestId={detail} />
+          <BuyerWorkspace
+            key={user.id}
+            view={slug === "quotes" ? "quotes" : "orders"}
+            requestId={detail}
+            orderId={slug === "orders" && detail !== "new" ? detail : undefined}
+          />
         );
       if (slug === "plans" && detail)
         return (
@@ -379,16 +381,16 @@ export default function Workspace() {
         <div className="preview">
           <div className="container">
             <span>
-              Read-only preview <span> / Sample shipment</span>
+              Read-only preview <span> / Sample records</span>
             </span>
             <select
               aria-label="Preview role"
               value={preview}
               onChange={(e) => {
-                window.location.href = previewLink(e.target.value as PreviewRole);
+                window.location.href = previewLink(e.target.value as ParticipantRole);
               }}
             >
-              {Object.entries(previewRoles).map(([k, v]) => (
+              {Object.entries(roles).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
                 </option>
@@ -494,7 +496,7 @@ export default function Workspace() {
           <button onClick={showGuide}>Workflow guide</button>
         </div>
       </footer>
-      {modal && modal !== "guide" && (
+      {modal && modal !== "guide" && !preview && (
         <Modal label="Account access" onClose={close}>
           <AccountPanel
             onAuthenticated={() => void signedIn()}

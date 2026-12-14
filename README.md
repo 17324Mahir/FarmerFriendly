@@ -40,7 +40,7 @@ The Postman collection follows a two-buyer shipment from request claims to order
 
 ## Run the portal locally
 
-Keep the API running on its HTTPS profile. In a second terminal, open `Presentation/Portal` and start the Next.js development server. On this project’s Mac, Node 26 loads the public ASP.NET development certificate for the loopback API connection.
+Start the Next.js development server from `Presentation/Portal`. To use live accounts and records, run the API on its HTTPS profile in a separate terminal. On this project’s Mac, Node 26 loads the public ASP.NET development certificate for the loopback API connection.
 
 ```sh
 cd Presentation/Portal
@@ -59,20 +59,40 @@ Use these accounts when the portal is connected to the shared course database.
 | Farmer | `demo.farmer@example.test` | `Demo-9igCsvM3iGeQbQ3sQ-oMpA-4!` |
 | Buyer | `demo.buyer@example.test` | `Demo-TCl8eyX3ASKvg6zkD_vI0A-4!` |
 
-### Review the six workspaces
+### Explore the feature demo
 
-You can run the portal alone and select a role under **Explore workspaces**. The read-only previews use local examples from [the shared shipment](docs/acceptance.md) at different stages. They work without an account or database. They make no API calls, save no changes and never access device location. Select **Exit preview** to return to the live portal.
+Start the portal and choose a role under **Explore workspaces**, or follow the sample shipment. The read-only previews use synthetic records and a sample map without a database or account. Select **Exit preview** to return to the live portal. [Sample shipment](http://localhost:3000/#sample-shipment)
 
 | Workspace | What to try |
 | --- | --- |
-| [Farmer](http://localhost:3000/?preview=Farmer#lots) | Review stock, edit pickup windows and set payment terms. |
-| [Buyer](http://localhost:3000/?preview=Buyer#market) | Filter lots, draft a request, compare quote lines and inspect receiving forms under Orders. |
-| [Coordinator](http://localhost:3000/?preview=Coordinator#requests) | Review requests, prepare quotes, inspect payments under Orders and open a dispatched trip under Transport to see the sample map. |
+| [Farmer](http://localhost:3000/?preview=Farmer#lots) | Review tomatoes, potatoes and eggplants, their pickup windows and payment terms. Open the publish or edit form. |
+| [Buyer](http://localhost:3000/?preview=Buyer#market) | Filter produce, open a delivery request form and review quotes, orders and settlement. |
+| [Coordinator](http://localhost:3000/?preview=Coordinator#requests) | Review incoming requests, shipment plans, quote rounds, orders, payments and disputes. |
 | [Transport operator](http://localhost:3000/?preview=TransportOperator#trips) | Open a trip to inspect fares and the collection manifest. |
 | [Storage operator](http://localhost:3000/?preview=StorageOperator#storage) | Review bay capacity, expected arrivals and intake checklists. |
-| [Driver](http://localhost:3000/?preview=Driver#driving) | Review assigned trips and when location sharing is available. |
+| [Driver](http://localhost:3000/?preview=Driver#driving) | Review assigned trips and when location sharing becomes available. |
+| [Admin](http://localhost:3000/?preview=Admin#participants) | Review active and inactive participants, the Coordinator creation form and account activation controls. |
 
-**Integration status.** Live workflows require the [Marketplace and Logistics modules](docs/team-workflow.md). Settlement shares the API login and Sales order data. Receiving and advance clearance depend on Logistics for recorded dispatch, receipt and collection evidence. The team can run those paths with the [settlement integration fixture](docs/settlement.md#test-the-integration) while the real adapters are being connected.
+#### Follow a shipment
+
+1. Compare produce, freight, storage and advance terms for the first buyer’s request. [Buyer quote for request 101](http://localhost:3000/?preview=Buyer#quotes/101)
+2. Review the two buyers’ quote progress and what the coordinator needs before confirming orders. [Coordinator plan 31](http://localhost:3000/?preview=Coordinator#plans/31)
+3. Follow dispatch milestones and open **Receiving and receipts** to inspect the delivery and acceptance form. [Dispatched buyer order 701](http://localhost:3000/?preview=Buyer#orders/701)
+4. Open **Receiving and receipts** to inspect receipt 81, download the sample HTML or CSV, and review a dispute. [Settled buyer order 703](http://localhost:3000/?preview=Buyer#orders/703)
+5. Compare the coordinator’s resolution form with the buyer’s settlement view. [Confirmed plan 32](http://localhost:3000/?preview=Coordinator#plans/32)
+
+#### Run the isolated API workflows
+
+From the repository root, run the account, Admin, Sales and Settlement tests against temporary SQLite data. The tests cover public registration and sign-in, Admin access changes, coordinator provisioning, quote acceptance, order confirmation and cancellation, payments, receiving, receipt exports, disputes and refunds.
+
+```sh
+HARVESTBRIDGE_TEST_SQLSERVER= dotnet test HarvestBridge.slnx --filter \
+  'FullyQualifiedName~AccountTests|FullyQualifiedName~ProvisioningTests|FullyQualifiedName~SalesWorkflowTests|FullyQualifiedName~SettlementWorkflowTests'
+```
+
+Run the Postman collection against a temporary HTTPS API for the two-buyer flow, including confirmation replay, cancellation and dispatch resolution. [Postman fixture instructions](docs/postman/README.md#automated-evidence)
+
+The shared database supports public account registration and sign-in. Live participant administration requires the Admin migration and a provisioned Admin account. The Marketplace and Logistics screens use sample records in the demo. Connecting those modules supplies the live lot, request, reservation and handoff data that Sales and Settlement need. [Module integration status](docs/team-workflow.md)
 
 The portal uses the Garden theme from [Hallmark](https://github.com/nutlope/hallmark) with the project's photographs. The trip map uses a simplified [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) outline stored locally.
 

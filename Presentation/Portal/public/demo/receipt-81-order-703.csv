@@ -1,0 +1,16 @@
+﻿Receipt,81
+Order,703
+IssuedAtUtc,2030-11-24T07:00:00.000Z
+
+OrderLineId,FarmLabel,DispatchedG,DeliveredG,AcceptedG,RejectedG,ShortG,PricePerKg,AcceptedValue,FreightShare,StorageShare,AdvancePaidAtIssue,DiscrepancyNote
+6,"Farm 1",200000,200000,200000,0,0,100.00,20000.00,1000.00,0.00,0.00,
+7,"Farm 2",150000,140000,130000,10000,10000,100.00,13000.00,750.00,0.00,4500.00,"Some produce was missing and damaged tomatoes were rejected."
+8,"Farm 3",150000,140000,130000,10000,10000,100.00,13000.00,750.00,0.00,750.00,"A shortage and bruised tomatoes were recorded."
+
+ProduceTotal,46000.00
+FreightTotal,2500.00
+StorageTotal,0.00
+InvoiceTotal,48500.00
+NetPaidAtIssue,5250.00
+DueAtIssue,43250.00
+CreditAtIssue,0.00

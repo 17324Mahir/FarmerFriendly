@@ -1,5 +1,5 @@
 // Read-only snapshots of different stages in docs/acceptance.md. No cookies, writes or real locations.
-import type { PreviewRole } from "./api";
+import type { ParticipantRole } from "./api";
 
 const crop = { cropId: "1", gradeId: "2", cropName: "Tomatoes", gradeCode: "A" };
 const destination = "Dhaka wholesale market";
@@ -25,6 +25,11 @@ const lots = ["400000", "300000", "200000"].map((availableG, i) => ({
   packingDetails: "Crates",
   publicationState: "Published",
 }));
+const catalogueLots = [
+  ...lots,
+  { ...lots[0], lotId: "14", cropId: "2", cropName: "Potatoes", gradeId: "3", availableG: "125000", pricePerKg: "52.00" },
+  { ...lots[0], lotId: "15", cropId: "3", cropName: "Eggplants", gradeId: "4", gradeCode: "B", availableG: "95000", pricePerKg: "64.00" },
+];
 const requests = ["500000", "300000"].map((requestedG, i) => ({
   ...crop,
   ...version,
@@ -166,13 +171,148 @@ const orders = quotes.map((q, i) => ({
     balanceDueBdt: null,
     advancesPaidBdt: q.dueNowBdt,
     refundableCreditBdt: "0.00",
-    lines: q.lines.map((l) => ({ ...l, dispatchedG: l.netG })),
+    lines: q.lines.map((l) => ({
+      orderLineId: l.orderLineId,
+      dispatchedG: l.netG,
+      advanceDueBdt: l.advanceDueBdt,
+      advancePaidBdt: l.advanceDueBdt,
+    })),
   },
 }));
+
+const participants = [
+  { id: 1, displayName: "Sample Farmer", email: "farmer@example.test", role: "Farmer", isActive: true },
+  { id: 2, displayName: "Sample Buyer", email: "buyer@example.test", role: "Buyer", isActive: true },
+  { id: 3, displayName: "Sample Coordinator", email: "coordinator@example.test", role: "Coordinator", isActive: true },
+  { id: 4, displayName: "Sample Carrier", email: "carrier@example.test", role: "TransportOperator", isActive: true },
+  { id: 5, displayName: "Sample Storekeeper", email: "storage@example.test", role: "StorageOperator", isActive: true },
+  { id: 6, displayName: "Sample Driver", email: "driver@example.test", role: "Driver", isActive: false },
+];
+
+const settledRequest = {
+  ...requests[0],
+  requestId: "103",
+  deliveryStartUtc: "2030-11-24T06:00:00Z",
+  deliveryEndUtc: "2030-11-24T08:00:00Z",
+  status: "Fulfilled",
+};
+const settledQuote = {
+  ...quotes[0],
+  requestId: settledRequest.requestId,
+  planId: "32",
+  tripId: "20",
+  quoteVersionId: "43",
+  fareOfferId: "51",
+  issuedAtUtc: "2030-11-22T08:00:00Z",
+  accepted: true,
+  deliveryStartUtc: settledRequest.deliveryStartUtc,
+  deliveryEndUtc: settledRequest.deliveryEndUtc,
+  lines: quotes[0].lines.map((line, i) => ({
+    ...line,
+    orderLineId: String(i + 6),
+    quoteLineId: String(i + 6),
+    pickupStartUtc: "2030-11-23T04:00:00Z",
+    pickupEndUtc: "2030-11-23T06:00:00Z",
+  })),
+};
+const settledPlan = {
+  planId: settledQuote.planId,
+  tripId: settledQuote.tripId,
+  state: "Confirmed",
+  round: settledQuote.round,
+  requests: [{ requestId: settledRequest.requestId, quoteVersionId: settledQuote.quoteVersionId, accepted: true }],
+};
+const receiptLines = settledQuote.lines.map((line, i) => {
+  const dispatchedG = Number(line.netG);
+  const deliveredG = dispatchedG - (i === 0 ? 0 : 10_000);
+  const acceptedG = deliveredG - (i === 0 ? 0 : 10_000);
+  return {
+    orderLineId: line.orderLineId,
+    farmLabel: line.farmLabel,
+    dispatchedG: String(dispatchedG),
+    deliveredG: String(deliveredG),
+    acceptedG: String(acceptedG),
+    rejectedG: String(deliveredG - acceptedG),
+    shortG: String(dispatchedG - deliveredG),
+    discrepancyNote: ["", "Some produce was missing and damaged tomatoes were rejected.", "A shortage and bruised tomatoes were recorded."][i],
+    pricePerKg: line.pricePerKgBdt,
+    acceptedValue: ((acceptedG / 1000) * Number(line.pricePerKgBdt)).toFixed(2),
+    freightShare: line.freightShareBdt,
+    storageShare: line.storageFeeBdt,
+    advancePaidAtIssue: line.advanceDueBdt,
+  };
+});
+const produceTotal = receiptLines.reduce((total, line) => total + Number(line.acceptedValue), 0);
+const invoiceTotal = produceTotal + Number(settledQuote.freightShareBdt) + Number(settledQuote.storageFeeBdt);
+
+export const sampleReceipt = {
+  receiptId: "81",
+  orderId: "703",
+  issuedAtUtc: "2030-11-24T07:00:00Z",
+  produceTotal: produceTotal.toFixed(2),
+  freightTotal: settledQuote.freightShareBdt,
+  storageTotal: settledQuote.storageFeeBdt,
+  invoiceTotal: invoiceTotal.toFixed(2),
+  netPaidAtIssue: settledQuote.dueNowBdt,
+  dueAtIssue: (invoiceTotal - Number(settledQuote.dueNowBdt)).toFixed(2),
+  creditAtIssue: "0.00",
+  lines: receiptLines,
+};
+const payments = [
+  { paymentId: "91", kind: "Advance", method: "Transfer", amount: receiptLines[1].advancePaidAtIssue, reference: "SAMPLE-ADV-01", occurredAtUtc: "2030-11-22T10:00:00Z" },
+  { paymentId: "92", kind: "Advance", method: "Cash", amount: receiptLines[2].advancePaidAtIssue, reference: "SAMPLE-ADV-02", occurredAtUtc: "2030-11-22T10:15:00Z" },
+  { paymentId: "93", kind: "Delivery", method: "Transfer", amount: sampleReceipt.dueAtIssue, reference: "SAMPLE-DELIVERY", occurredAtUtc: "2030-11-24T07:15:00Z" },
+];
+const settledSummary = {
+  receiptId: sampleReceipt.receiptId,
+  receiptIssued: true,
+  balanceDueBdt: "0.00",
+  advancesPaidBdt: sampleReceipt.netPaidAtIssue,
+  refundableCreditBdt: "0.00",
+  lines: receiptLines.map((line) => ({
+    orderLineId: line.orderLineId,
+    advanceDueBdt: line.advancePaidAtIssue,
+    advancePaidBdt: line.advancePaidAtIssue,
+  })),
+};
+const confirmedAtUtc = "2030-11-22T09:00:00Z";
+const settledOrder = {
+  ...settledQuote,
+  orderId: sampleReceipt.orderId,
+  state: settledPlan.state,
+  confirmedAtUtc,
+  milestones: [
+    ["Confirmed", confirmedAtUtc],
+    ["Collected", "2030-11-23T04:30:00Z"],
+    ["Dispatched", "2030-11-24T05:00:00Z"],
+    ["Received", sampleReceipt.issuedAtUtc],
+  ].flatMap(([kind, atUtc]) => receiptLines.map(({ orderLineId }) => ({ orderLineId, kind, atUtc }))),
+  settlement: settledSummary,
+};
+const disputes = [
+  {
+    ...version,
+    disputeId: "101",
+    receiptId: sampleReceipt.receiptId,
+    orderLineId: receiptLines[1].orderLineId,
+    reason: "Please review the recorded shortage with the carrier.",
+    status: "Resolved",
+    decision: "The carrier confirmed the shortage. The receipt already excludes this produce.",
+  },
+  {
+    ...version,
+    disputeId: "102",
+    receiptId: sampleReceipt.receiptId,
+    orderLineId: receiptLines[2].orderLineId,
+    reason: "Please check the delivery notes for the rejected tomatoes.",
+    status: "Open",
+  },
+];
+
 function page(items: unknown[]) {
   return { items, nextCursor: null };
 }
-export function sample(path: string, role: PreviewRole): unknown {
+export function sample(path: string, role: ParticipantRole): unknown {
   const url = new URL(path, "https://sample.invalid"),
     p = url.pathname.slice("/api/v1".length);
   const filter = (field: string, value: string) =>
@@ -183,20 +323,32 @@ export function sample(path: string, role: PreviewRole): unknown {
     return (!lower || Date.parse(end) > Date.parse(lower)) && (!upper || Date.parse(start) < Date.parse(upper));
   };
   const buyer = role === "Buyer";
+  if (p === "/admin/participants" && role === "Admin") return page(participants);
   if (p === "/lots")
     return page(
-      lots.filter(
+      catalogueLots.filter(
         (l) =>
           filter("cropId", l.cropId) &&
           filter("gradeId", l.gradeId) &&
           overlaps("pickupFromUtc", "pickupUntilUtc", l.pickupStartUtc, l.pickupEndUtc),
       ),
     );
-  if (p === "/farmers/1/lots") return page([lots[0]]);
-  if (p === "/requests") return page(buyer ? requests.slice(0, 1) : requests);
-  if (p === "/plans") return page([plan]);
+  if (p === "/farmers/1/lots") return page(catalogueLots.filter((lot) => lot.farmLabel === "Farm 1"));
+  if (p === "/requests") return page([...(buyer ? requests.slice(0, 1) : requests), settledRequest]);
+  if (p === "/plans") return page([plan, settledPlan]);
   if (p === "/plans/31") return plan;
-  if (p === "/orders") return page(buyer ? orders.slice(0, 1) : orders);
+  if (p === "/plans/" + settledPlan.planId) return settledPlan;
+  if (p === "/orders") return page([...(buyer ? orders.slice(0, 1) : orders), settledOrder]);
+  if (buyer || role === "Coordinator") {
+    if (p === "/requests/" + settledRequest.requestId) return settledRequest;
+    if (p === "/requests/" + settledRequest.requestId + "/quotes") return page([settledQuote]);
+    if (p === "/quote-versions/" + settledQuote.quoteVersionId) return settledQuote;
+    const path = "/orders/" + settledOrder.orderId;
+    if (p === path) return settledOrder;
+    if (p === path + "/settlement") return buyer ? settledSummary : { ...settledSummary, payments };
+    if (p === path + "/receipts/" + sampleReceipt.receiptId) return sampleReceipt;
+    if (p === path + "/disputes") return page(disputes);
+  }
   const dispatched = { ...trip, status: "Dispatched" };
   if (p === "/trips") {
     const match = destination.toLowerCase().includes((url.searchParams.get("destination") || "").toLowerCase())
@@ -230,7 +382,7 @@ export function sample(path: string, role: PreviewRole): unknown {
         storageUntil,
       })),
     );
-  for (const lot of lots) if (p === "/lots/" + lot.lotId) return lot;
+  for (const lot of catalogueLots) if (p === "/lots/" + lot.lotId) return lot;
   for (const [i, r] of requests.entries()) {
     if (buyer && i !== 0) continue;
     if (p === "/requests/" + r.requestId) return r;

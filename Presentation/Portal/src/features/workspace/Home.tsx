@@ -7,6 +7,7 @@ import {
   BookOpen,
   ClipboardList,
   Route,
+  ShieldCheck,
   ShoppingBasket,
   Sprout,
   Truck,
@@ -14,8 +15,9 @@ import {
   SteeringWheel,
   type LucideIcon,
 } from "lucide-react";
-import { roles, type ParticipantRole, type PreviewRole } from "@/lib/api";
+import { roles, type ParticipantRole } from "@/lib/api";
 import { PlanList } from "./Records";
+import { SampleShipment } from "./SampleShipment";
 
 const gallery = [
   ["cooperative-fields", "Rows of vegetables and rice fields in the afternoon sun"],
@@ -23,10 +25,17 @@ const gallery = [
   ["buyer-ledger", "Recording the weight of fresh produce at a market scale"],
   ["order-truck", "A truck carrying crates of produce on a country road"],
 ];
-type Profile = { role: PreviewRole; photo: number; icon: LucideIcon; copy: string; start: string };
-export const profiles: Profile[] = [
+const workspaceGroups = {
+  workspaces: "Farm & trade",
+  "workspaces/logistics": "Logistics",
+  "workspaces/admin": "Admin",
+};
+type WorkspaceGroup = keyof typeof workspaceGroups;
+type Profile = { role: ParticipantRole; group: WorkspaceGroup; photo: number; icon: LucideIcon; copy: string; start: string };
+const profiles: Profile[] = [
   {
     role: "Farmer",
+    group: "workspaces",
     photo: 1,
     icon: Sprout,
     copy: "List produce and update available stock.",
@@ -34,6 +43,7 @@ export const profiles: Profile[] = [
   },
   {
     role: "Buyer",
+    group: "workspaces",
     photo: 2,
     icon: ShoppingBasket,
     copy: "Request produce and review your quotes.",
@@ -41,6 +51,7 @@ export const profiles: Profile[] = [
   },
   {
     role: "Coordinator",
+    group: "workspaces",
     photo: 3,
     icon: Route,
     copy: "Group requests and plan shared deliveries.",
@@ -48,6 +59,7 @@ export const profiles: Profile[] = [
   },
   {
     role: "TransportOperator",
+    group: "workspaces/logistics",
     photo: 3,
     icon: Truck,
     copy: "Set fares and record pickups and dispatches.",
@@ -55,6 +67,7 @@ export const profiles: Profile[] = [
   },
   {
     role: "StorageOperator",
+    group: "workspaces/logistics",
     photo: 1,
     icon: Warehouse,
     copy: "Manage bay space and incoming produce.",
@@ -62,13 +75,22 @@ export const profiles: Profile[] = [
   },
   {
     role: "Driver",
+    group: "workspaces/logistics",
     photo: 0,
     icon: SteeringWheel,
     copy: "See assigned trips and control location sharing.",
     start: "driving",
   },
+  {
+    role: "Admin",
+    group: "workspaces/admin",
+    photo: 2,
+    icon: ShieldCheck,
+    copy: "Review participant accounts and coordinator setup.",
+    start: "participants",
+  },
 ];
-export const previewLink = (role: PreviewRole) =>
+export const previewLink = (role: ParticipantRole) =>
   "?preview=" + role + "#" + profiles.find((p) => p.role === role)!.start;
 
 export function Gallery() {
@@ -103,18 +125,19 @@ export function Gallery() {
 }
 
 export function PublicHome({
-  logistics,
+  hash,
   onGuide,
   onJoin,
   onSignIn,
   onPrivate,
 }: {
-  logistics: boolean;
+  hash: string;
   onGuide: () => void;
   onJoin: () => void;
   onSignIn: () => void;
   onPrivate: (hash: string) => void;
 }) {
+  const group = Object.hasOwn(workspaceGroups, hash) ? hash : "workspaces";
   return (
     <>
       <section className="welcome container">
@@ -143,17 +166,16 @@ export function PublicHome({
           <div className="section-head">
             <h2>Explore workspaces</h2>
             <nav className="tabs" aria-label="Workspace groups">
-              <a href="#workspaces" aria-current={!logistics ? "page" : undefined}>
-                Farm &amp; trade
-              </a>
-              <a href="#workspaces/logistics" aria-current={logistics ? "page" : undefined}>
-                Logistics
-              </a>
+              {Object.entries(workspaceGroups).map(([key, label]) => (
+                <a key={key} href={"#" + key} aria-current={group === key ? "page" : undefined}>
+                  {label}
+                </a>
+              ))}
             </nav>
           </div>
           <div className="roles">
             {profiles
-              .filter((_, index) => (logistics ? index >= 3 : index < 3))
+              .filter((profile) => profile.group === group)
               .map(({ role, icon: Icon, photo, copy }) => (
                 <a
                   key={role}
@@ -180,13 +202,14 @@ export function PublicHome({
               ))}
           </div>
           <div className="role-note">
-            <p>Choose a role to preview a sample shipment.</p>
+            <p>Choose a role to explore sample records.</p>
             <button className="link" onClick={onJoin}>
               Join the cooperative
             </button>
           </div>
         </div>
       </section>
+      <SampleShipment />
       <section className="quick-section container">
         <div>
           <h2>Shipment tools</h2>
