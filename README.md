@@ -50,6 +50,15 @@ npm run dev -- --hostname localhost --port 3000
 
 Open [the cooperative workspace](http://localhost:3000). Sign in as a provisioned coordinator to claim requests, prepare plans, issue quotes and confirm shipments. A buyer can look up quotes for their own request, accept a version and view their orders. A fresh development database starts with empty lists.
 
+### Demo sign-ins
+
+Use these accounts when the portal is connected to the shared course database.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Farmer | `demo.farmer@example.test` | `Demo-9igCsvM3iGeQbQ3sQ-oMpA-4!` |
+| Buyer | `demo.buyer@example.test` | `Demo-TCl8eyX3ASKvg6zkD_vI0A-4!` |
+
 ### Review the six workspaces
 
 You can run the portal alone and select a role under **Explore workspaces**. The read-only previews use local examples from [the shared shipment](docs/acceptance.md) at different stages. They work without an account or database. They make no API calls, save no changes and never access device location. Select **Exit preview** to return to the live portal.
