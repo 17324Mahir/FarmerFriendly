@@ -57,7 +57,8 @@ public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, Identit
                 SeedRole(3, ParticipantRoles.Coordinator),
                 SeedRole(4, ParticipantRoles.TransportOperator),
                 SeedRole(5, ParticipantRoles.StorageOperator),
-                SeedRole(6, ParticipantRoles.Driver));
+                SeedRole(6, ParticipantRoles.Driver),
+                SeedRole(7, ParticipantRoles.Admin));
         });
         model.Entity<IdentityUserRole<int>>(userRole =>
         {

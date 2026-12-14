@@ -1,5 +1,5 @@
 // Read-only snapshots of different stages in docs/acceptance.md. No cookies, writes or real locations.
-import type { ParticipantRole } from "./api";
+import type { PreviewRole } from "./api";
 
 const crop = { cropId: "1", gradeId: "2", cropName: "Tomatoes", gradeCode: "A" };
 const destination = "Dhaka wholesale market";
@@ -172,7 +172,7 @@ const orders = quotes.map((q, i) => ({
 function page(items: unknown[]) {
   return { items, nextCursor: null };
 }
-export function sample(path: string, role: ParticipantRole): unknown {
+export function sample(path: string, role: PreviewRole): unknown {
   const url = new URL(path, "https://sample.invalid"),
     p = url.pathname.slice("/api/v1".length);
   const filter = (field: string, value: string) =>

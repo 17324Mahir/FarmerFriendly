@@ -14,7 +14,7 @@ import {
   SteeringWheel,
   type LucideIcon,
 } from "lucide-react";
-import { roles, type ParticipantRole } from "@/lib/api";
+import { roles, type ParticipantRole, type PreviewRole } from "@/lib/api";
 import { PlanList } from "./Records";
 
 const gallery = [
@@ -23,7 +23,7 @@ const gallery = [
   ["buyer-ledger", "Recording the weight of fresh produce at a market scale"],
   ["order-truck", "A truck carrying crates of produce on a country road"],
 ];
-type Profile = { role: ParticipantRole; photo: number; icon: LucideIcon; copy: string; start: string };
+type Profile = { role: PreviewRole; photo: number; icon: LucideIcon; copy: string; start: string };
 export const profiles: Profile[] = [
   {
     role: "Farmer",
@@ -68,7 +68,7 @@ export const profiles: Profile[] = [
     start: "driving",
   },
 ];
-export const previewLink = (role: ParticipantRole) =>
+export const previewLink = (role: PreviewRole) =>
   "?preview=" + role + "#" + profiles.find((p) => p.role === role)!.start;
 
 export function Gallery() {
@@ -233,7 +233,8 @@ export function MemberHome({
   onGuide: () => void;
   links: { slug: string; title: string; description: string }[];
 }) {
-  const profile = profiles.find((p) => p.role === role)!;
+  const profile = profiles.find((p) => p.role === role);
+  const start = profile?.start ?? "participants";
   return (
     <div className="container member">
       <div className="member-top">
@@ -242,14 +243,14 @@ export function MemberHome({
           <p>
             {name} <span>/</span> {date}
           </p>
-          <a className="primary" href={role === "Coordinator" ? "#plans/new" : "#" + profile.start}>
-            {role === "Coordinator" ? "Create a plan" : links.find((l) => l.slug === profile.start)?.title}
+          <a className="primary" href={role === "Coordinator" ? "#plans/new" : "#" + start}>
+            {role === "Coordinator" ? "Create a plan" : links.find((l) => l.slug === start)?.title}
             <ArrowRight size={18} />
           </a>
         </div>
         <div className="member-photo">
           <Image
-            src={"/images/" + gallery[profile.photo][0] + ".webp"}
+            src={"/images/" + gallery[profile?.photo ?? 2][0] + ".webp"}
             unoptimized
             fill
             alt=""
@@ -287,7 +288,7 @@ export function MemberHome({
             }}
             onSignIn={onGuide}
           />
-        ) : (
+        ) : profile && (
           <section>
             <h2>Shipment workflow</h2>
             <p>{profile.copy}</p>

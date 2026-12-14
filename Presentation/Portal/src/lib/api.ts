@@ -1,5 +1,5 @@
-export type ParticipantRole =
-  "Coordinator" | "Buyer" | "Farmer" | "TransportOperator" | "StorageOperator" | "Driver";
+export type PreviewRole = "Coordinator" | "Buyer" | "Farmer" | "TransportOperator" | "StorageOperator" | "Driver";
+export type ParticipantRole = PreviewRole | "Admin";
 
 export type Session = {
   authenticated: boolean;
@@ -17,18 +17,20 @@ export type RequestOptions = {
 };
 export type ApiResponse<T> = { data: T; etag: string | null };
 
-export const roles = {
+export const previewRoles = {
   Farmer: "Farmer",
   Buyer: "Buyer",
   Coordinator: "Coordinator",
   TransportOperator: "Transport operator",
   StorageOperator: "Storage operator",
   Driver: "Driver",
-} satisfies Record<ParticipantRole, string>;
+} satisfies Record<PreviewRole, string>;
 
-export function previewRole(): ParticipantRole | null {
+export const roles = { ...previewRoles, Admin: "Admin" } satisfies Record<ParticipantRole, string>;
+
+export function previewRole(): PreviewRole | null {
   const value = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview");
-  return value && Object.hasOwn(roles, value) ? (value as ParticipantRole) : null;
+  return value && Object.hasOwn(previewRoles, value) ? (value as PreviewRole) : null;
 }
 type ProblemDetails = { title?: string; code?: string; errors?: Record<string, string[]> };
 

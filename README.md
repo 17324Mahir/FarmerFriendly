@@ -34,6 +34,8 @@ dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile http
   --role Coordinator --email 'coordinator@example.test' --display-name 'Cooperative Coordinator'
 ```
 
+Run the same command with `--role Admin` and a separate email to provision a portal administrator. After applying the Admin role migration, sign in through the portal and open **Participants**. Admins can create Coordinator accounts and activate or deactivate participants in their cooperative. Deactivation ends existing sessions. Deployment operators provision Admin accounts.
+
 The Postman collection follows a two-buyer shipment from request claims to orders on a database with the integrated modules. The automated tests exercise the sales workflow with isolated fixtures, including buyer-specific access, exact BDT amounts, capacity failures and replay of the original confirmation. [Postman collection and test setup](docs/postman/README.md)
 
 ## Run the portal locally

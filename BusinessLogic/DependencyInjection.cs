@@ -27,6 +27,7 @@ public static class DependencyInjection
             .AddClaimsPrincipalFactory<ActorClaimsFactory>();
 
         services.AddScoped<AccountService>();
+        services.AddScoped<AdminParticipantService>();
         services.AddScoped<ParticipantProvisioner>();
         services.AddScoped<SalesScope>();
         services.AddScoped<PlanningService>();

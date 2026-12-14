@@ -1055,6 +1055,13 @@ namespace HarvestBridge.DAL.Migrations
                             ConcurrencyStamp = "pilot-6-v1",
                             Name = "Driver",
                             NormalizedName = "DRIVER"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            ConcurrencyStamp = "pilot-7-v1",
+                            Name = "Admin",
+                            NormalizedName = "ADMIN"
                         });
                 });
 

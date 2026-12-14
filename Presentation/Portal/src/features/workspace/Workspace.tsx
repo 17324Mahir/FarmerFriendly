@@ -2,8 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, BookOpen, LogOut, Menu, Plus, UserRound, X } from "lucide-react";
-import { getSession, previewRole, roles, signOut, type Session, type ParticipantRole } from "@/lib/api";
+import {
+  getSession,
+  previewRole,
+  previewRoles,
+  roles,
+  signOut,
+  type Session,
+  type ParticipantRole,
+  type PreviewRole,
+} from "@/lib/api";
 import AccountPanel from "@/features/account/AccountPanel";
+import Participants from "@/features/admin/Participants";
 import BuyerWorkspace from "@/features/buyer/BuyerWorkspace";
 import CoordinatorPlanning from "@/features/planning/CoordinatorPlanning";
 import { CoordinatorQuotes, OrdersList, PanelMessage, PlanList } from "./Records";
@@ -23,6 +33,7 @@ const pages = {
   trips: ["Transport", "Check trip capacity, fares and collection progress."],
   storage: ["Storage", "Review bay availability and booked arrivals."],
   driving: ["My trips", "Share your location with the assigned coordinator during a delivery."],
+  participants: ["Participants", "Create coordinator accounts and manage participant access."],
 };
 type Page = keyof typeof pages;
 const access: Record<ParticipantRole, Page[]> = {
@@ -32,6 +43,7 @@ const access: Record<ParticipantRole, Page[]> = {
   TransportOperator: ["trips"],
   StorageOperator: ["storage"],
   Driver: ["driving"],
+  Admin: ["participants"],
 };
 const guide = [
   ["List the harvest", "Farmers publish available produce, pickup times and payment terms."],
@@ -135,7 +147,7 @@ export default function Workspace() {
     [sessionError, setSessionError] = useState("");
   const [modal, setModal] = useState<"account" | "join" | "guide" | null>(null),
     [notice, setNotice] = useState("");
-  const [preview, setPreview] = useState<ParticipantRole | null>(null);
+  const [preview, setPreview] = useState<PreviewRole | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const version = useRef(0);
   const refresh = useCallback(async () => {
@@ -294,6 +306,7 @@ export default function Workspace() {
       if (slug === "trips") return <Trips coordinator={coordinator} />;
       if (slug === "storage") return <Storage coordinator={coordinator} />;
       if (slug === "driving") return <Driving />;
+      if (slug === "participants") return <Participants />;
       if (role === "Buyer")
         return (
           <BuyerWorkspace key={user.id} view={slug === "quotes" ? "quotes" : "orders"} requestId={detail} />
@@ -372,10 +385,10 @@ export default function Workspace() {
               aria-label="Preview role"
               value={preview}
               onChange={(e) => {
-                window.location.href = previewLink(e.target.value as ParticipantRole);
+                window.location.href = previewLink(e.target.value as PreviewRole);
               }}
             >
-              {Object.entries(roles).map(([k, v]) => (
+              {Object.entries(previewRoles).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
                 </option>
