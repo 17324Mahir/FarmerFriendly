@@ -5,9 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.DAL.EF;
 
-public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>
+public class HarvestBridgeDbContext
+    : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>
 {
-    public HarvestBridgeDbContext(DbContextOptions<HarvestBridgeDbContext> options)
+    public HarvestBridgeDbContext(
+        DbContextOptions<HarvestBridgeDbContext> options)
         : base(options)
     {
     }
@@ -29,6 +31,8 @@ public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, Identit
 
     public DbSet<RequestLotRef> RequestLotRefs => Set<RequestLotRef>();
 
+    public DbSet<LotAllocation> LotAllocations => Set<LotAllocation>();
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         base.OnModelCreating(model);
@@ -46,10 +50,20 @@ public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, Identit
                     "CK_Cooperatives_Pilot",
                     "[Id] = 1 AND [TimeZoneId] = 'Asia/Dhaka' AND [Currency] = 'BDT'"));
 
-            cooperative.Property(c => c.Id).ValueGeneratedNever();
-            cooperative.Property(c => c.Name).HasMaxLength(120);
-            cooperative.Property(c => c.TimeZoneId).HasMaxLength(64).IsUnicode(false);
-            cooperative.Property(c => c.Currency).HasMaxLength(3).IsUnicode(false).IsFixedLength();
+            cooperative.Property(c => c.Id)
+                .ValueGeneratedNever();
+
+            cooperative.Property(c => c.Name)
+                .HasMaxLength(120);
+
+            cooperative.Property(c => c.TimeZoneId)
+                .HasMaxLength(64)
+                .IsUnicode(false);
+
+            cooperative.Property(c => c.Currency)
+                .HasMaxLength(3)
+                .IsUnicode(false)
+                .IsFixedLength();
 
             cooperative.HasData(new Cooperative
             {
@@ -63,10 +77,18 @@ public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, Identit
         model.Entity<ApplicationUser>(user =>
         {
             user.ToTable("Users", schema);
-            user.Property(u => u.DisplayName).HasMaxLength(120);
-            user.Property(u => u.Email).IsRequired();
-            user.Property(u => u.NormalizedEmail).IsRequired();
-            user.HasIndex(u => u.NormalizedEmail).IsUnique();
+
+            user.Property(u => u.DisplayName)
+                .HasMaxLength(120);
+
+            user.Property(u => u.Email)
+                .IsRequired();
+
+            user.Property(u => u.NormalizedEmail)
+                .IsRequired();
+
+            user.HasIndex(u => u.NormalizedEmail)
+                .IsUnique();
 
             user.HasOne<Cooperative>()
                 .WithMany()
@@ -90,13 +112,22 @@ public class HarvestBridgeDbContext : IdentityDbContext<ApplicationUser, Identit
         model.Entity<IdentityUserRole<int>>(userRole =>
         {
             userRole.ToTable("UserRoles", schema);
-            userRole.HasIndex(r => r.UserId).IsUnique();
+
+            userRole.HasIndex(r => r.UserId)
+                .IsUnique();
         });
 
-        model.Entity<IdentityUserClaim<int>>().ToTable("UserClaims", schema);
-        model.Entity<IdentityRoleClaim<int>>().ToTable("RoleClaims", schema);
-        model.Entity<IdentityUserLogin<int>>().ToTable("UserLogins", schema);
-        model.Entity<IdentityUserToken<int>>().ToTable("UserTokens", schema);
+        model.Entity<IdentityUserClaim<int>>()
+            .ToTable("UserClaims", schema);
+
+        model.Entity<IdentityRoleClaim<int>>()
+            .ToTable("RoleClaims", schema);
+
+        model.Entity<IdentityUserLogin<int>>()
+            .ToTable("UserLogins", schema);
+
+        model.Entity<IdentityUserToken<int>>()
+            .ToTable("UserTokens", schema);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
