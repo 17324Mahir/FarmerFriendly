@@ -1,5 +1,4 @@
 using System.Net;
-using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.DAL.Model;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +12,7 @@ public sealed class SalesInputTests
         await using var api = new SalesApi();
         await api.Initialize();
         using var coordinator = await api.Browser("coordinator");
-        var version = SalesHttp.Tag(FixtureModules.Version(1));
+        var version = await coordinator.RequestTag("101");
         var key = Guid.NewGuid();
         await coordinator.Send(HttpMethod.Post, "requests/101/claim", HttpStatusCode.BadRequest,
             new { coordinatorId = 100 }, version, key);

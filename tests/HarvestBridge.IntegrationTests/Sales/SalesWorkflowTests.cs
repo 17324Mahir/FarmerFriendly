@@ -1,3 +1,4 @@
+using HarvestBridge.BLL.Services.Marketplace;
 using System.Net;
 using System.Text.Json;
 using HarvestBridge.BLL.Services.Sales.Contracts;
@@ -86,14 +87,18 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
         {
             Assert.Equal(2, await db.Set<SalesOrder>().CountAsync());
             Assert.Equal(5, await db.Set<OrderLine>().CountAsync());
+            var allocations = await db.LotAllocations.ToListAsync();
+            Assert.Equal(5, allocations.Count);
+            Assert.All(allocations, row => Assert.Equal("Reserved", row.State));
+            Assert.Equal(800_000, allocations.Sum(row => row.AllocatedG));
             Assert.Equal(5, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureBookings").SingleAsync());
             Assert.Equal(1, await db.Set<CommandResult>().CountAsync(x => x.SubmissionKey == key));
-            Assert.Equal(0, (await FixtureModules.ResourceAsync(db, 11))!.Grams);
-            Assert.Equal(50_000, (await FixtureModules.ResourceAsync(db, 12))!.Grams);
-            Assert.Equal(50_000, (await FixtureModules.ResourceAsync(db, 13))!.Grams);
+            Assert.Equal(0, (await db.Lots.SingleAsync(l => l.Id == 11)).AvailableG);
+            Assert.Equal(50_000, (await db.Lots.SingleAsync(l => l.Id == 12)).AvailableG);
+            Assert.Equal(50_000, (await db.Lots.SingleAsync(l => l.Id == 13)).AvailableG);
             var trip = (await FixtureModules.ResourceAsync(db, 21))!;
             Assert.Equal((120_000L, 10, 0m), (trip.Grams, trip.Crates, trip.Fare));
-            Assert.Equal("Fulfilled", (await FixtureModules.ResourceAsync(db, 101))!.State);
+            Assert.Equal("Fulfilled", (await db.Requests.SingleAsync(r => r.Id == 101)).Status);
             Assert.Equal(0, (await FixtureModules.ResourceAsync(db, 71))!.Grams);
             return true;
         });
@@ -128,9 +133,11 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
     {
         var quoted = await Issue(coordinator, await CreateDraft(coordinator));
         await Accept(quoted, buyerA, buyerB);
-        var original = await api.Inspect(db => FixtureModules.ResourceAsync(db, resource));
+        var original = await api.Inspect(async db => resource == 11
+            ? new FixtureModules.Resource { Grams = (await db.Lots.SingleAsync(l => l.Id == resource)).AvailableG, State = "Published" }
+            : (await FixtureModules.ResourceAsync(db, resource))!);
         // "Unavailable" is discovered inside the adapter after the earlier order's writes.
-        var state = failure == "adapter" ? "Unavailable" : original!.State;
+        var state = failure == "adapter" ? "Unavailable" : original.State;
         await UpdateResource(resource, grams, crates, state);
         var key = Guid.NewGuid();
         var rejected = await Confirm(coordinator, quoted, key, HttpStatusCode.Conflict);
@@ -139,30 +146,33 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
         {
             Assert.Empty(await db.Set<SalesOrder>().ToListAsync());
             Assert.Empty(await db.Set<OrderLine>().ToListAsync());
+            Assert.Empty(await db.LotAllocations.ToListAsync());
             Assert.False(await db.Set<CommandResult>().AnyAsync(x => x.SubmissionKey == key));
             Assert.Equal("Quoted", (await db.Set<SalesPlan>().SingleAsync()).State);
             Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureBookings").SingleAsync());
-            Assert.Equal(resource == 11 ? grams : 400_000, (await FixtureModules.ResourceAsync(db, 11))!.Grams);
-            Assert.Equal("Open", (await FixtureModules.ResourceAsync(db, 101))!.State);
-            Assert.Equal("Open", (await FixtureModules.ResourceAsync(db, 102))!.State);
+            Assert.Equal(resource == 11 ? grams : 400_000, (await db.Lots.SingleAsync(l => l.Id == 11)).AvailableG);
+            Assert.Equal("Open", (await db.Requests.SingleAsync(r => r.Id == 101)).Status);
+            Assert.Equal("Open", (await db.Requests.SingleAsync(r => r.Id == 102)).Status);
             return true;
         });
-        await UpdateResource(resource, original!.Grams, original.Crates, original.State);
+        await UpdateResource(resource, original.Grams, original.Crates, original.State);
         await Confirm(coordinator, quoted, key, HttpStatusCode.Created);
     }
 
     [Fact]
     public async Task Different_plans_competing_for_one_lot_have_one_success_and_one_stock_conflict()
     {
-        await api.Inspect(db => db.Database.ExecuteSqlRawAsync(
-            "UPDATE FixtureResources SET Grams=300000,StorageNights=0 WHERE Id IN (101,102)"));
+        await api.Inspect(db => db.Requests.ExecuteUpdateAsync(update => update
+            .SetProperty(r => r.RequestedG, 300_000L)
+            .SetProperty(r => r.StorageFrom, (DateOnly?)null)
+            .SetProperty(r => r.StorageUntil, (DateOnly?)null)));
         await api.Inspect(db => db.Database.ExecuteSqlRawAsync("UPDATE FixtureResources SET Fare=8000 WHERE Id=21"));
         using var secondSession = await api.Browser("coordinator");
 
         async Task<(Round Round, Guid Key)> Prepare(string requestId, SalesBrowser browser, SalesBrowser buyer)
         {
-            var initial = "\"" + Convert.ToBase64String(FixtureModules.Version(1)) + "\"";
-            await browser.Send(HttpMethod.Post, $"requests/{requestId}/claim", HttpStatusCode.OK, etag: initial);
+            await browser.Send(HttpMethod.Post, $"requests/{requestId}/claim", HttpStatusCode.OK,
+                etag: await browser.RequestTag(requestId));
             var draft = await browser.Send(HttpMethod.Post, "plans", HttpStatusCode.Created,
                 new { tripId = "21", requestIds = new[] { requestId } });
             var plan = draft.Text("planId");
@@ -197,11 +207,11 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
             Assert.Equal(1, await db.Set<OrderLine>().CountAsync());
             Assert.Equal(1, await db.Set<CommandResult>().CountAsync(x => x.SubmissionKey == first.Key || x.SubmissionKey == second.Key));
             Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureBookings").SingleAsync());
-            Assert.Equal(100_000, (await FixtureModules.ResourceAsync(db, 11))!.Grams);
+            Assert.Equal(100_000, (await db.Lots.SingleAsync(l => l.Id == 11)).AvailableG);
             var trip = (await FixtureModules.ResourceAsync(db, 21))!;
             Assert.Equal((670_000L, 35, 4_000m), (trip.Grams, trip.Crates, trip.Fare));
-            Assert.Equal(winnerRequest == "101" ? "Fulfilled" : "Open", (await FixtureModules.ResourceAsync(db, 101))!.State);
-            Assert.Equal(winnerRequest == "102" ? "Fulfilled" : "Open", (await FixtureModules.ResourceAsync(db, 102))!.State);
+            Assert.Equal(winnerRequest == "101" ? "Fulfilled" : "Open", (await db.Requests.SingleAsync(r => r.Id == 101)).Status);
+            Assert.Equal(winnerRequest == "102" ? "Fulfilled" : "Open", (await db.Requests.SingleAsync(r => r.Id == 102)).Status);
             return true;
         });
     }
@@ -209,7 +219,8 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
     [Fact]
     public async Task Second_storage_day_rolls_back_the_first_day_and_both_orders()
     {
-        await api.Inspect(db => db.Database.ExecuteSqlRawAsync("UPDATE FixtureResources SET StorageNights=2 WHERE Id=102"));
+        await api.Inspect(db => db.Requests.Where(r => r.Id == 102).ExecuteUpdateAsync(update =>
+            update.SetProperty(r => r.StorageFrom, new DateOnly(2030, 11, 29))));
         var quoted = await Issue(coordinator, await CreateDraft(coordinator), twoNights: true);
         await Accept(quoted, buyerA, buyerB);
         var key = Guid.NewGuid();
@@ -225,7 +236,7 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
                 Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureStorageBookings").SingleAsync());
                 Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureBookings").SingleAsync());
                 Assert.Equal(330_000, (await FixtureModules.ResourceAsync(db, 70))!.Grams);
-                Assert.Equal(400_000, (await FixtureModules.ResourceAsync(db, 11))!.Grams);
+                Assert.Equal(400_000, (await db.Lots.SingleAsync(l => l.Id == 11)).AvailableG);
                 Assert.Equal(1_000_000, (await FixtureModules.ResourceAsync(db, 21))!.Grams);
                 return true;
             });
@@ -244,12 +255,42 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
         var quoted = await Issue(coordinator, await CreateDraft(coordinator));
         await Accept(quoted, buyerA, buyerB);
         var confirmed = await Confirm(coordinator, quoted, Guid.NewGuid(), HttpStatusCode.Created);
-        var id = await api.Inspect(async db =>
+        var planId = long.Parse(quoted.Plan, System.Globalization.CultureInfo.InvariantCulture);
+        var id = await api.Inspect(db => db.Set<SalesOrder>().Where(o => o.RequestId == AppendixA.FirstRequest)
+            .SelectMany(o => o.Lines).Where(l => l.QuoteLine.LotId == 11).Select(l => l.Id).SingleAsync());
+
+        // Only physical evidence comes from the fixture. Exercise the actual custody and
+        // cancellation handoff under one transaction, including finalization on return.
+        async Task RecordMovement(bool returned)
         {
-            var first = await db.Set<OrderLine>().MinAsync(x => x.Id);
-            await db.Database.ExecuteSqlAsync($"UPDATE FixtureBookings SET State='Collected' WHERE LineId={first}");
-            return first;
-        });
+            await using var services = api.Services.CreateAsyncScope();
+            var scope = services.ServiceProvider.GetRequiredService<SalesScope>();
+            var custody = scope.Port<IMarketplaceCustody>();
+            var db = scope.Db;
+            var actor = await db.Users.Where(u => u.Email == "transport@example.test")
+                .Select(u => new CurrentActor(u.Id, u.CooperativeId, u.DisplayName, ParticipantRoles.TransportOperator))
+                .SingleAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await custody.LockSourcesAsync(scope, planId, [id], default);
+            if (returned)
+            {
+                Assert.Equal(1, await db.Database.ExecuteSqlAsync(
+                    $"UPDATE FixtureBookings SET State='Returned' WHERE LineId={id} AND State='Collected'"));
+                await db.Database.ExecuteSqlRawAsync(
+                    "UPDATE FixtureResources SET Grams=Grams+220000,Crates=Crates+10,Fare=Fare+1000 WHERE Id=21");
+                Assert.Equal(200_000, await custody.ReturnToFarmerAsync(scope, planId, [id], default));
+            }
+            else
+            {
+                Assert.Equal(1, await db.Database.ExecuteSqlAsync(
+                    $"UPDATE FixtureBookings SET State='Collected' WHERE LineId={id} AND State='Reserved'"));
+                await custody.MarkCollectedAsync(scope, planId, [id], default);
+            }
+            await OrderLifecycle.UpdateFromEvidenceAsync(scope, planId, actor, default);
+            await transaction.CommitAsync();
+        }
+
+        await RecordMovement(returned: false);
         var path = $"plans/{quoted.Plan}/cancel";
         var reason = new { reason = "Buyer withdrew before dispatch" };
         var key = Guid.NewGuid();
@@ -259,15 +300,16 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
         await api.Inspect(async db =>
         {
             Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureCancellations").SingleAsync());
-            Assert.Equal(200_000, (await FixtureModules.ResourceAsync(db, 11))!.Grams);
-            // Stand in for the physical operator's recorded return and resource release.
-            await db.Database.ExecuteSqlAsync($"UPDATE FixtureBookings SET State='Returned' WHERE LineId={id}");
-            await db.Database.ExecuteSqlRawAsync("UPDATE FixtureResources SET Grams=Grams+200000 WHERE Id=11");
-            await db.Database.ExecuteSqlRawAsync("UPDATE FixtureResources SET Grams=Grams+220000,Crates=Crates+10,Fare=Fare+1000 WHERE Id=21");
+            Assert.Equal(200_000, (await db.Lots.SingleAsync(l => l.Id == 11)).AvailableG);
+            Assert.Equal("Collected", (await db.LotAllocations.SingleAsync(a => a.OrderLineId == id)).State);
+            Assert.Equal(4, await db.LotAllocations.CountAsync(a => a.State == "Released"));
             return true;
         });
-        var finished = await coordinator.Send(HttpMethod.Post, path, HttpStatusCode.OK, reason, pending.RequiredTag);
+        await RecordMovement(returned: true);
+        var finished = await coordinator.Send(HttpMethod.Get, $"plans/{quoted.Plan}", HttpStatusCode.OK);
         Assert.Equal("Cancelled", finished.Text("state"));
+        Assert.Equal(400_000, await api.Inspect(db => db.Lots.Where(l => l.Id == 11).Select(l => l.AvailableG).SingleAsync()));
+        Assert.Equal(1, await api.Inspect(db => db.LotAllocations.CountAsync(a => a.State == "Returned")));
         Assert.Equal(2, await api.Inspect(db => db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureCancellations").SingleAsync()));
     }
 
@@ -289,7 +331,7 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
             evidence = new { orderLineId = id, kind = "Dispatched" } };
         await coordinator.Send(HttpMethod.Post, $"plans/{quoted.Plan}/resolutions", HttpStatusCode.Created, resolution, confirmed.RequiredTag);
         Assert.Equal("Confirmed", await api.Inspect(db => db.Set<SalesPlan>().Select(x => x.State).SingleAsync()));
-        Assert.Equal(0, (await api.Inspect(db => FixtureModules.ResourceAsync(db, 11)))!.Grams);
+        Assert.Equal(0, await api.Inspect(db => db.Lots.Where(l => l.Id == 11).Select(l => l.AvailableG).SingleAsync()));
     }
 
     [Fact]
@@ -325,16 +367,18 @@ public sealed class SalesWorkflowTests : IAsyncLifetime
     }
 
     private Task<int> UpdateResource(int id, long grams, int crates, string state) =>
-        api.Inspect(db => db.Database.ExecuteSqlAsync($"UPDATE FixtureResources SET Grams={grams}, Crates={crates}, State={state} WHERE Id={id}"));
+        api.Inspect(db => id == 11
+            ? db.Lots.Where(l => l.Id == id).ExecuteUpdateAsync(update => update.SetProperty(l => l.AvailableG, grams))
+            : db.Database.ExecuteSqlAsync($"UPDATE FixtureResources SET Grams={grams}, Crates={crates}, State={state} WHERE Id={id}"));
 
     internal sealed record Draft(string Plan, string Tag);
     internal sealed record Round(string Plan, string Tag, int RoundNumber, string A, string B);
 
     internal static async Task<Draft> CreateDraft(SalesBrowser coordinator)
     {
-        var initial = "\"" + Convert.ToBase64String(FixtureModules.Version(1)) + "\"";
         foreach (var id in new[] { "101", "102" })
-            await coordinator.Send(HttpMethod.Post, $"requests/{id}/claim", HttpStatusCode.OK, etag: initial);
+            await coordinator.Send(HttpMethod.Post, $"requests/{id}/claim", HttpStatusCode.OK,
+                etag: await coordinator.RequestTag(id));
         var result = await coordinator.Send(HttpMethod.Post, "plans", HttpStatusCode.Created, AppendixA.Draft);
         return new(result.Text("planId"), result.RequiredTag);
     }

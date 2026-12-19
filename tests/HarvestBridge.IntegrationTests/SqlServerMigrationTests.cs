@@ -61,10 +61,28 @@ public sealed class SqlServerMigrationTests
         Assert.True((await users.CreateAsync(participant, password)).Succeeded);
         Assert.True((await users.AddToRoleAsync(participant, ParticipantRoles.Coordinator)).Succeeded);
 
+        var settlement = db.Database.GetMigrations().Single(id => id.EndsWith("_Settlement", StringComparison.Ordinal));
+        await db.GetService<IMigrator>().MigrateAsync(settlement);
+        await AssertReadiness(HttpStatusCode.ServiceUnavailable);
         await db.Database.MigrateAsync();
         await db.Database.MigrateAsync();
         await AssertReadiness(HttpStatusCode.OK);
         Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
+
+        var grade = await db.Grades.Include(g => g.Crop).SingleAsync(g => g.Id == 2);
+        Assert.Equal("A", grade.Code);
+        Assert.Equal(1L, grade.CropId);
+        Assert.Equal("Tomatoes", grade.Crop!.Name);
+        Assert.True(grade.IsActive && grade.Crop.IsActive);
+        Assert.False(await db.Lots.AnyAsync());
+        Assert.False(await db.Requests.AnyAsync());
+        Assert.Equal(5, await db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS [Value] FROM sys.foreign_keys
+            WHERE is_disabled = 0 AND is_not_trusted = 0 AND delete_referential_action = 0
+            AND name IN ('FK_PlanRequests_Requests_RequestId', 'FK_Orders_Requests_RequestId',
+                'FK_QuoteLines_Lots_LotId', 'FK_QuoteLines_Grades_CropId_GradeId',
+                'FK_LotAllocations_OrderLines_OrderLineId')
+            """).SingleAsync());
 
         db.ChangeTracker.Clear();
         var migrated = Assert.IsType<ApplicationUser>(await users.FindByEmailAsync(email));

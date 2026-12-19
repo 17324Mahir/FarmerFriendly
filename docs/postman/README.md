@@ -11,7 +11,7 @@ Import `HarvestBridge.Mahir.postman_collection.json` in Postman and select a loc
 5. To cancel an undispatched plan in folder 6, set `scenario` to `cancel`. To record a resolution for a dispatch or unresolved custody event, set `scenario` to `resolution` and supply the actual line ID and event kind as `evidenceLine` and `evidenceKind`. Each branch uses the latest plan ETag. The default `read-only` skips both writes in folder 6.
 6. The optional public registration request uses a fresh `registrationEmail` and `registrationPassword` from the local environment when `registerPublic` is `true`.
 
-The account endpoints run on the Identity schema. Planning, confirmation and order progress use Marketplace, Logistics and Settlement adapters. The automated HTTP tests supply relational fixtures for those ports and run directly from the solution. The deployed collection needs the corresponding real adapters and module resources.
+The account endpoints run on the Identity schema. Planning, confirmation and order progress use Marketplace, Logistics and Settlement adapters. The automated HTTP tests use Marketplace with synthetic records and simulate Logistics. The Settlement suite also runs the real payment and receipt services. The deployed collection needs the corresponding real adapters and module resources.
 
 ## Automated evidence
 

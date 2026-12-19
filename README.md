@@ -2,7 +2,7 @@
 
 HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce from several farms and share a truck across buyers. A farmer lists a lot and its payment terms. A buyer requests a quantity and delivery window. The cooperative coordinator finds compatible lots, prices the freight and any storage, and sends each buyer their own quote. Only the assigned coordinator can turn the buyers’ acceptances into confirmed orders.
 
-**API status.** The API supports accounts, shipment planning, quotes, orders and settlement. The EF migrations create the Identity, Sales and Settlement schemas on SQL Server. The settlement module records payment evidence, issues immutable receipts and exports HTML and CSV. Workflow tests supply synthetic Marketplace and Logistics records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
+**API status.** The API supports accounts, farmer lots, buyer requests, coordinator claims, shipment planning, quotes, orders and settlement. The SQL Server migrations install Identity, Sales, Settlement and Marketplace. The [Marketplace handoff](docs/rafayet-marketplace-handoff.md) explains how to publish grade-A tomatoes with crop ID 1 and grade ID 2. The settlement module records payment evidence, issues immutable receipts and exports HTML and CSV. Workflow tests exercise Marketplace with synthetic data and substitute Logistics adapters. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
 
 ## Start here if you’re on the team
 
@@ -61,7 +61,7 @@ You can run the portal alone and select a role under **Explore workspaces**. The
 | [Storage operator](http://localhost:3000/?preview=StorageOperator#storage) | Review bay capacity, expected arrivals and intake checklists. |
 | [Driver](http://localhost:3000/?preview=Driver#driving) | Review assigned trips and when location sharing is available. |
 
-**Integration status.** Live workflows require the [Marketplace and Logistics modules](docs/team-workflow.md). Settlement shares the API login and Sales order data. Receiving and advance clearance depend on Logistics for recorded dispatch, receipt and collection evidence. The team can run those paths with the [settlement integration fixture](docs/settlement.md#test-the-integration) while the real adapters are being connected.
+**Integration status.** Publishing, browsing, requesting and claiming work independently of Logistics. Live shipment planning and confirmation require [Ahnaf’s Logistics adapters](docs/team-workflow.md). Settlement shares the API login and Sales order data. Receiving and advance clearance depend on Logistics for recorded dispatch, receipt and collection evidence. The team can run those paths with the [settlement integration fixture](docs/settlement.md#test-the-integration) while the real adapters are being connected.
 
 The portal uses the Garden theme from [Hallmark](https://github.com/nutlope/hallmark) with the project's photographs. The trip map uses a simplified [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) outline stored locally.
 
@@ -82,7 +82,7 @@ The coordinator records any required produce or freight advance before collectio
 | Member | Build and deliver | Start here |
 | --- | --- | --- |
 | **Mahir · integrator** | Shared host and database migrations, all login and authorization, coordinator planning, versioned quotes, confirmations, cancellations, cross-module testing and final merges | [Platform and access](docs/architecture.md) · [Coordinator and database design](docs/database-and-confirmation.md) |
-| **Rafayet · marketplace** | Implement lots and buyer requests, then connect claims and stock allocation to Sales. | [Marketplace implementation guide](docs/marketplace.md) |
+| **Rafayet · marketplace** | Verify publication, requests and claims with the team. Coordinate physical collection and return with Logistics. | [Marketplace implementation guide](docs/marketplace.md) |
 | **Ahnaf · logistics** | Implement provider, trip and bay-day operations, then connect reservations, physical handoffs and driver tracking. | [Logistics implementation guide](docs/logistics.md) |
 | **Chinmay · settlement** | Verify the merged payments, receipts and exports with Ahnaf’s live dispatch and receiving adapter. | [Settlement follow-up](docs/settlement.md#start-here) |
 

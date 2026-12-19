@@ -1,3 +1,4 @@
+using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.BLL.Services.Sales.Orders;
 using HarvestBridge.BLL.Services.Sales;
@@ -6,12 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.IntegrationTests.Sales;
 
-internal sealed partial class FixtureModules : IMarketplaceOrderAllocation, ILogisticsOrderAllocation, ISettlementOrders
+internal sealed partial class FixtureModules : ILogisticsOrderAllocation, IMarketplaceCustodyEvidence, ISettlementOrders
 {
-    public Task LockRequestsAndLotsAsync(SalesScope scope, IReadOnlyList<long> requestIds,
-        IReadOnlyList<long> lotIds, CancellationToken ct) =>
-        LockRows(scope, requestIds.Concat(lotIds), ct);
-
     public Task LockTripFareAndDaysAsync(SalesScope scope, long tripId, long fareOfferId,
         IReadOnlyList<long> bayDayIds, CancellationToken ct) =>
         LockRows(scope, new[] { tripId, fareOfferId }.Concat(bayDayIds), ct);
@@ -24,16 +21,6 @@ internal sealed partial class FixtureModules : IMarketplaceOrderAllocation, ILog
             await scope.Db.Database.SqlQuery<long>($"""
                 SELECT Id AS [Value] FROM FixtureResources WITH (UPDLOCK,HOLDLOCK) WHERE Id={id}
                 """).ToListAsync(ct);
-    }
-
-    public async Task ReserveLotsAsync(SalesScope scope, IReadOnlyList<BookedOrder> orders, CancellationToken ct)
-    {
-        foreach (var line in orders.SelectMany(o => o.Lines))
-            if (await scope.Db.Database.ExecuteSqlAsync($"""
-                UPDATE FixtureResources SET Grams=Grams-{line.NetG}
-                WHERE Id={line.LotId} AND Grams>={line.NetG}
-                """, ct) != 1)
-                throw new SalesError(409, "stock_unavailable", "Insufficient stock.");
     }
 
     public async Task ReserveTransportAsync(SalesScope scope, long planId, long tripId, long fareOfferId,
@@ -71,24 +58,25 @@ internal sealed partial class FixtureModules : IMarketplaceOrderAllocation, ILog
         }
     }
 
-    public async Task FulfilRequestsAsync(SalesScope scope, IReadOnlyList<BookedOrder> orders, CancellationToken ct)
-    {
-        foreach (var order in orders)
-            Assert.Equal(1, await scope.Db.Database.ExecuteSqlAsync($"""
-                UPDATE FixtureResources SET State='Fulfilled' WHERE Id={order.RequestId} AND State='Open'
-                """, ct));
-    }
-
     public sealed record Booking(long LineId, long LotId, long OrderId, long NetG, long GrossG,
         int Crates, decimal Freight, string State);
 
     public sealed record StorageBooking(long LineId, long DayId, long GrossG, int Crates);
 
-    public async Task LockStockForReleaseAsync(SalesScope scope, IReadOnlyList<long> lineIds, CancellationToken ct)
+    public async Task<MarketplaceCustodyFacts?> ReadAsync(SalesScope scope, long orderLineId, CancellationToken ct)
     {
-        var lotIds = await scope.Db.Database.SqlQuery<Booking>($"SELECT * FROM FixtureBookings")
-            .Where(b => lineIds.Contains(b.LineId)).Select(b => b.LotId).Distinct().OrderBy(id => id).ToArrayAsync(ct);
-        await LockRows(scope, lotIds, ct);
+        var db = scope.Db;
+        var booking = await db.Database.SqlQuery<Booking>($"SELECT * FROM FixtureBookings WHERE LineId={orderLineId}")
+            .SingleOrDefaultAsync(ct);
+        if (booking is null || booking.State is not ("Collected" or "Returned" or "Dispatched" or "Received"))
+            return null;
+        return new MarketplaceCustodyFacts
+        {
+            PlanId = await db.Set<SalesOrder>().Where(o => o.Id == booking.OrderId).Select(o => o.PlanId).SingleAsync(ct),
+            OrderId = booking.OrderId, OrderLineId = orderLineId, LotId = booking.LotId,
+            CollectedG = booking.NetG, ReturnedG = booking.State == "Returned" ? booking.NetG : 0,
+            HasDispatched = booking.State is "Dispatched" or "Received"
+        };
     }
 
     public async Task<TransportRelease> ReleaseUnusedTransportAsync(SalesScope scope, long planId,
@@ -116,24 +104,10 @@ internal sealed partial class FixtureModules : IMarketplaceOrderAllocation, ILog
                 WHERE Id={AppendixA.Trip}
                 """, ct);
             Assert.Equal(1, await db.Database.ExecuteSqlAsync(
-                $"UPDATE FixtureBookings SET State='Releasing' WHERE LineId={line.LineId} AND State='Reserved'", ct));
+                $"UPDATE FixtureBookings SET State='Released' WHERE LineId={line.LineId} AND State='Reserved'", ct));
         }
         return new(unused.Select(x => x.LineId).ToArray(), pending, closed, unused.Sum(x => x.GrossG),
             unused.Sum(x => x.Crates), unused.Sum(x => x.Freight), stored.Sum(x => x.GrossG), stored.Sum(x => x.Crates));
-    }
-
-    public async Task<long> ReleaseUnusedStockAsync(SalesScope scope, IReadOnlyList<long> unusedLineIds, CancellationToken ct)
-    {
-        var db = scope.Db;
-        var items = await db.Database.SqlQuery<Booking>($"SELECT * FROM FixtureBookings WHERE State='Releasing'")
-            .Where(row => unusedLineIds.Contains(row.LineId)).ToListAsync(ct);
-        foreach (var line in items)
-        {
-            Assert.Equal(1, await db.Database.ExecuteSqlAsync(
-                $"UPDATE FixtureBookings SET State='Released' WHERE LineId={line.LineId} AND State='Releasing'", ct));
-            await db.Database.ExecuteSqlAsync($"UPDATE FixtureResources SET Grams=Grams+{line.NetG} WHERE Id={line.LotId}", ct);
-        }
-        return items.Sum(x => x.NetG);
     }
 
     public async Task RecordCancellationAsync(SalesScope scope, long orderId, CurrentActor actor, string reason, CancellationToken ct)

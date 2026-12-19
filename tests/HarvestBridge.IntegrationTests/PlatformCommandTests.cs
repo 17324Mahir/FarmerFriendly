@@ -1,7 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
-using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
@@ -59,9 +58,9 @@ public sealed class PlatformCommandTests : IAsyncLifetime
 
         using var coordinator = await api.Browser("coordinator");
         var conflict = await coordinator.Send(HttpMethod.Post, "requests/101/claim", HttpStatusCode.Conflict,
-            new { }, SalesHttp.Tag(FixtureModules.Version(1)), key);
+            new { }, await coordinator.RequestTag("101"), key);
         Assert.Equal("idempotency_conflict", conflict.Text("code"));
-        Assert.Null((await api.Inspect(db => FixtureModules.ResourceAsync(db, 101)))!.AssignedTo);
+        Assert.Null(await api.Inspect(db => db.Requests.Where(r => r.Id == 101).Select(r => r.AssignedCoordinatorId).SingleAsync()));
 
         await api.Inspect(db => db.Database.ExecuteSqlAsync(
             $"UPDATE FixtureResources SET OwnerId={0} WHERE Id={input.tripId}"));

@@ -38,18 +38,20 @@ type Lot = Crop & {
   publicationState: string;
   etag?: string;
 };
-type RequestRow = Crop & {
+export type RequestSummary = Crop & {
   requestId: string;
   requestedG: string;
-  destination: string;
   deliveryStartUtc: string;
   deliveryEndUtc: string;
-  storageFrom?: string;
-  storageUntil?: string;
   status: string;
-  assignedCoordinatorId?: number;
-  lotIds?: string[];
+  assignedCoordinatorId?: number | null;
   etag?: string;
+};
+type RequestRow = RequestSummary & {
+  destination?: string;
+  storageFrom?: string | null;
+  storageUntil?: string | null;
+  lotIds?: string[];
 };
 function cropFields(row?: Partial<Crop>) {
   return (
@@ -218,8 +220,8 @@ function RequestForm({ lot, order, done }: { lot?: Lot; order?: RequestRow; done
         </label>
         {store && (
           <>
-            <Field label="Storage arrival" name="from" type="date" defaultValue={order?.storageFrom} />
-            <Field label="Checkout" name="until" type="date" defaultValue={order?.storageUntil} />
+            <Field label="Storage arrival" name="from" type="date" defaultValue={order?.storageFrom ?? ""} />
+            <Field label="Checkout" name="until" type="date" defaultValue={order?.storageUntil ?? ""} />
           </>
         )}
       </div>
@@ -450,6 +452,35 @@ function EditRequest({ row, done }: { row: RequestRow; done: (message: string) =
     </Read>
   );
 }
+function AssignedRequest({ requestId, close }: { requestId: string; close: () => void }) {
+  const detail = useRead<RequestRow>("/requests/" + requestId);
+  return (
+    <Panel title={"Request #" + requestId} onClose={close} tools={<Reload resource={detail} />}>
+      <Read resource={detail}>
+        {(r) => (
+          <div className="detail-body">
+            <div className="actions">
+              <CropName crop={r} />
+              <strong>{kg(r.requestedG)} kg</strong>
+              <Status state={r.status} />
+            </div>
+            <dl className="balances">
+              <div><dt>Destination</dt><dd>{r.destination}</dd></div>
+              <div>
+                <dt>Delivery in Dhaka time</dt>
+                <dd>{dateTime(r.deliveryStartUtc)} to {dateTime(r.deliveryEndUtc)}</dd>
+              </div>
+              <div><dt>Storage</dt><dd>{r.storageFrom ? r.storageFrom + " to " + r.storageUntil : "None"}</dd></div>
+              <div><dt>Preferred lots</dt><dd>{r.lotIds?.length ? "#" + r.lotIds.join(", #") : "None"}</dd></div>
+            </dl>
+            {r.status === "Open" && <div><a className="primary" href="#plans/new">Create a plan</a></div>}
+          </div>
+        )}
+      </Read>
+    </Panel>
+  );
+}
+
 export function Requests({ coordinator }: { coordinator: boolean }) {
   const list = useList<RequestRow>("/requests");
   const { editing, open, finish, notice } = useEditor<RequestRow>();
@@ -457,6 +488,8 @@ export function Requests({ coordinator }: { coordinator: boolean }) {
     finish(message);
     void list.load();
   }
+  if (coordinator && editing && editing !== "new")
+    return <AssignedRequest requestId={editing.requestId} close={() => open(null)} />;
   if (editing)
     return (
       <Panel
@@ -485,6 +518,9 @@ export function Requests({ coordinator }: { coordinator: boolean }) {
         </>
       }
     >
+      {coordinator && (
+        <p className="role-note">Claim a request to see its destination, storage dates and preferred lots.</p>
+      )}
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -509,9 +545,9 @@ export function Requests({ coordinator }: { coordinator: boolean }) {
               "Request",
               "Produce",
               "Net weight",
-              "Destination",
+              ...(coordinator ? [] : ["Destination"]),
               "Delivery in Dhaka time",
-              "Storage",
+              ...(coordinator ? [] : ["Storage"]),
               "Status",
               "Action",
             ]}
@@ -521,18 +557,19 @@ export function Requests({ coordinator }: { coordinator: boolean }) {
                 "#" + r.requestId,
                 <CropName crop={r} />,
                 kg(r.requestedG) + " kg",
-                r.destination,
+                ...(coordinator ? [] : [r.destination]),
                 <span>
                   {dateTime(r.deliveryStartUtc)}
                   <small>Until {dateTime(r.deliveryEndUtc)}</small>
                 </span>,
-                r.storageFrom ? r.storageFrom + " to " + r.storageUntil : "None",
+                ...(coordinator ? [] : [r.storageFrom ? r.storageFrom + " to " + r.storageUntil : "None"]),
                 <Status state={r.status} />,
                 coordinator ? (
                   r.assignedCoordinatorId ? (
-                    <a href="#plans/new" className="link">
-                      Plan
-                    </a>
+                    <div className="actions">
+                      <button className="link" onClick={() => open(r)}>View details</button>
+                      {r.status === "Open" && <a href="#plans/new" className="link">Plan</a>}
+                    </div>
                   ) : r.status === "Open" ? (
                     <Action
                       label="Claim"

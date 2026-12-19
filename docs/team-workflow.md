@@ -1,6 +1,6 @@
 # Team workflow and integration order
 
-Use `Mahir` as the integration branch. It contains the shared API, portal and the applied Identity, Sales and Settlement migrations. Start feature work there and open pull requests back into `Mahir`. Mahir reviews shared code and handles the final merge into `main`. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
+Use `Mahir` as the integration branch. It contains the shared API, portal and the Identity, Sales, Settlement and Marketplace migrations. Start feature work there and open pull requests back into `Mahir`. Mahir reviews shared code and handles the final merge into `main`. [Merged Settlement PR](https://github.com/17324Mahir/FarmerFriendly/pull/1)
 
 ## Quick start
 
@@ -69,8 +69,8 @@ Use the shared VM for team smoke tests with synthetic records. Run destructive s
 
 | Owner | First change to review | Follow-up |
 | --- | --- | --- |
-| Mahir | Review Marketplace and Logistics mappings and register their adapters in the shared API. | Generate or review the next migrations, wire cross-module foreign keys and run the full Appendix A workflow when the adapters are ready. |
-| Rafayet | Publish a lot, submit a buyer request and claim it through the existing Sales route. | Add owner edits, withdrawal, cancellation and guarded stock allocations through the Sales ports. |
+| Mahir | Review Logistics mappings and register its adapters in the shared API. | Generate or review the next migrations, wire cross-module foreign keys and run the full Appendix A workflow when the adapters are ready. |
+| Rafayet | Publish a lot, submit a buyer request and claim it through the existing Sales route. | Verify returns with Ahnaf’s durable evidence adapter once available. |
 | Ahnaf | Publish a trip and return its facts through `ISalesLogistics`. | Add fare approval, bay-day booking, custody and Settlement evidence. Build driver tracking after dispatch works. |
 | Chinmay | Run the merged Settlement fixture and confirm the expected receipt figures. | Connect the real dispatch/Received handoff with Ahnaf and verify that resolving a dispute or recording a payment leaves earlier exports unchanged. |
 
@@ -84,9 +84,9 @@ The shared host already provides account login and policies, coordinator assignm
 
 - Owns `identity`: Cooperatives, Users, Roles, UserRoles, UserClaims, RoleClaims, UserLogins and UserTokens.
 - Owns `sales`: Plans, PlanRequests, QuoteVersions, QuoteLines, QuoteStorageDays, QuoteAcceptances, Orders, OrderLines, CommandResults and PlanEvents.
-- Needs Rafayet’s Requests and Lots for quote inputs and LotAllocations for stock changes. Needs Ahnaf’s Trips, FareOffers, Bays, BayDays, StorageProfiles and reservation contracts for quotation and confirmation, plus HandlingEvents for order milestones. The host already registers Settlement for order summaries and cancellation closeout.
+- Uses Rafayet’s Requests and Lots for quote inputs and LotAllocations for stock changes. Needs Ahnaf’s Trips, FareOffers, Bays, BayDays, StorageProfiles and reservation contracts for quotation and confirmation, plus HandlingEvents for order milestones. The host already registers Settlement for order summaries and cancellation closeout.
 
-The `CoordinatorSales` migration installs Mahir’s ten sales tables after `InitialIdentity`. It enforces the relationships within Sales and Identity. At the shared database gate, add the external foreign keys once the referenced marketplace and logistics tables exist. Build that migration from the current Sales snapshot.
+The `CoordinatorSales` migration installs Mahir’s ten sales tables after `InitialIdentity`. It enforces the relationships within Sales and Identity. The subsequent `Marketplace` migration links Sales to Requests, Lots and Grades and links LotAllocations back to OrderLines. Add Logistics references when its parent tables exist.
 
 | Feature owner | Adapters to register with the shared .NET host |
 | --- | --- |
@@ -98,7 +98,7 @@ Register adapters as scoped services. Logistics also implements `ISettlementShip
 
 ### Rafayet — Marketplace
 
-Build crop and grade references, farmer listings, the public catalogue, buyer requests and the inventory adapter.
+The [Marketplace handoff](rafayet-marketplace-handoff.md) covers crop and grade references, farmer listings, the public catalogue, buyer requests and the inventory adapter.
 
 - Owns `market`: Crops, Grades, Lots, Requests, RequestLotRefs and LotAllocations.
 - Needs Mahir’s Users and Cooperatives for actor and ownership scope, OrderLines for the allocation foreign key, and the shared transaction for confirming stock and fulfilling a request. Ahnaf supplies verified collection or physical return through the custody operations.
@@ -141,7 +141,7 @@ If another owner’s contract needs to change, show the change in the same PR an
 | --- | --- | --- |
 | 1 · Foundation in place | Identity, Sales and Settlement migrations are applied. Use the pinned tools, shared contracts and existing test fixtures. | Maintain the common host, shared database and test commands. |
 | 2 · Add Marketplace and Logistics schemas | Each owner submits a focused mapping change and synthetic test data. Module-owned configurations keep work reviewable. | Add cross-module foreign keys, alternate keys and indexes once the target tables exist. Generate the shared migration from the current snapshot. |
-| 3 · Connect live features | Rafayet implements Marketplace and Ahnaf implements Logistics and Tracking. Chinmay tests the merged Settlement workflow with the live Logistics adapter. | Review and register real adapters with their authorization, reservation and transaction tests. |
+| 3 · Connect live features | Rafayet verifies Marketplace against Ahnaf’s Logistics and Tracking implementation. Chinmay tests the merged Settlement workflow with the live Logistics adapter. | Review and register real adapters with their authorization, reservation and transaction tests. |
 | 4 · Full shipment | Owners jointly exercise advance clearance, collection/storage, dispatch, receipt and refunds. Ahnaf and Chinmay can finish tracking and export views in parallel. | Merge confirmation/cancellation, run the real SQL Server races and all Appendix A operations through HTTP, then integrate the portal views. |
 
 For gate 2, create parent tables and unique targets first, then add the cross-module FKs when all targets exist. This handles Sales plans → Logistics trips and Logistics fare approvals → Sales plans. Use `NO ACTION` on commercial links. Before merging a schema change, Mahir applies the migration to an empty database and a copy of the previous schema with representative seed data. Check alternate keys, filtered indexes, FKs and constraints in SQL Server. Each later model PR describes the required change and backfill. Mahir generates a migration from the latest integrated snapshot, verifies it, and commits it with the model before release.
