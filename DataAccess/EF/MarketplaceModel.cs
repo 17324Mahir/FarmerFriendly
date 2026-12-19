@@ -249,6 +249,48 @@ namespace HarvestBridge.DAL.EF
                 r.RequestId
             });
 
+            // One durable stock allocation for each accepted Sales order line.
+            var allocation = model.Entity<LotAllocation>();
+
+            allocation.ToTable("LotAllocations", schema, table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_LotAllocations_AllocatedG",
+                    "[AllocatedG] > 0");
+
+                table.HasCheckConstraint(
+                    "CK_LotAllocations_State",
+                    "[State] IN ('Reserved','Collected','Released','Returned')");
+            });
+
+            allocation.HasKey(a => a.OrderLineId);
+
+            allocation.Property(a => a.OrderLineId)
+                .ValueGeneratedNever();
+
+            // The previous state is part of UPDATE's predicate even though
+            // allocations do not need another rowversion column.
+            // The lot has its own rowversion.
+            allocation.Property(a => a.State)
+                .HasMaxLength(24)
+                .IsUnicode(false)
+                .IsConcurrencyToken();
+
+            allocation.HasOne(a => a.OrderLine)
+                .WithMany()
+                .HasForeignKey(a => a.OrderLineId);
+
+            allocation.HasOne(a => a.Lot)
+                .WithMany()
+                .HasForeignKey(a => a.LotId);
+
+            allocation.HasIndex(a => new
+            {
+                a.LotId,
+                a.State,
+                a.OrderLineId
+            });
+
             // Restore UTC information when reading DateTime values.
             var utcConverter = new ValueConverter<DateTime, DateTime>(
                 value => value,
