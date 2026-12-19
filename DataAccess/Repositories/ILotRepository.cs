@@ -17,6 +17,10 @@ namespace HarvestBridge.DAL.Repositories
             long lotId,
             CancellationToken cancellationToken = default);
 
+        Task<long> RestorableGramsAsync(
+            long lotId,
+            CancellationToken cancellationToken = default);
+
         // Catalogue listings: published lots with available stock.
         // Order by pickup start, then lot ID.
         // Supply both cursor values together, or both null for the first page.

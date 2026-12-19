@@ -79,6 +79,15 @@ namespace HarvestBridge.DAL.Repositories
                 .SingleOrDefaultAsync(cancellationToken);
         }
 
+        public Task<long> RestorableGramsAsync(
+            long lotId,
+            CancellationToken cancellationToken = default)
+        {
+            return _context.LotAllocations
+                .Where(a => a.LotId == lotId && (a.State == "Reserved" || a.State == "Collected"))
+                .SumAsync(a => a.AllocatedG, cancellationToken);
+        }
+
         public Task<List<Lot>> ListPublishedLotsAsync(
             int cooperativeId,
             long? cropId,

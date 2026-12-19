@@ -295,6 +295,29 @@ namespace HarvestBridge.BLL.Services.Marketplace
                         true,
                         token);
 
+                    // Releases and physical returns credit the original lot by ID.
+                    // Check under the same lot lock used by stock allocation.
+                    var reclassifying = lot.CropId != draft.CropId || lot.GradeId != draft.GradeId;
+                    var restorable = reclassifying || draft.AvailableG > lot.AvailableG
+                        ? await repository.RestorableGramsAsync(lot.Id, token)
+                        : 0L;
+
+                    if (reclassifying && restorable > 0)
+                    {
+                        throw new CommandException(
+                            409,
+                            "allocation_conflict",
+                            "Stock is reserved or collected. Publish a new lot for a different crop or grade.");
+                    }
+
+                    if (draft.AvailableG > long.MaxValue - restorable)
+                    {
+                        throw new CommandException(
+                            409,
+                            "allocation_conflict",
+                            "Leave enough capacity for reserved or collected stock to return.");
+                    }
+
                     if (CommercialTermsChanged(lot, draft))
                     {
                         if (lot.OfferRevision == int.MaxValue)
