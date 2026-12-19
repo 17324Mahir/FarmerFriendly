@@ -61,30 +61,26 @@ Public lot data is mapped into an actual LotSummaryDto. Coordinator queues use R
 
 The code uses the shared SQL Server configuration, `ConnectionStrings:HarvestBridge`, from the existing host. Local User Secrets hold the connection string. Nothing in this change creates credentials or replaces the agreed SSH connection setup.
 
-Mahir owns the shared migration sequence. A reviewed migration must include the Marketplace tables and the new LotAllocations mapping before these endpoints run against the shared database. The model seeds Tomatoes; a matching active Grade must also exist in the team database before the live publishing demo. The test fixtures create their own synthetic crops and grades. This delivery does not establish that the shared schema or reference data has already been installed.
+The [Marketplace migration](../DataAccess/Migrations/20261219130342_Marketplace.cs) follows Settlement. It creates all six market tables and seeds active Tomatoes (crop ID `1`) and grade A (grade ID `2`). Inventory and requests start empty. Use those two IDs when publishing the first lot.
 
-Sales planning can use the real request/lot adapter after dependency registration. Full plan confirmation also requires the existing Logistics planning and allocation contracts to be implemented and registered by their owner. The focused allocation fixture substitutes Logistics only inside tests.
+Sales PlanRequests and Orders reference Requests. QuoteLines reference Lots and the quoted crop and grade pair. Each LotAllocation points to one existing OrderLine using its primary key. All these links preserve history with `NO ACTION`. On a database that already has Sales rows, reconcile any missing Marketplace parents before upgrading. The migration rejects orphan references.
 
-Ahnaf supplies `IMarketplaceCustodyEvidence` from durable verified physical records and calls the Marketplace custody port in the existing command transaction. The full lock/write/finalization sequence is in [marketplace-allocation.md](marketplace-allocation.md). The production registration intentionally leaves that evidence adapter to Logistics; without it, custody mutations return `503 module_unavailable`.
+The host registers `ISalesMarketplace`, `IMarketplaceOrderAllocation` and `IMarketplaceCustody`. Stock that could be released or returned must retain its original crop and grade. A farmer edit that would misclassify returned produce or overflow the available grams returns HTTP 409 with `allocation_conflict`.
 
-Cross-module Sales foreign keys and the generated EF migration/snapshot must be reviewed together by the shared schema owner. This change adds the Marketplace-owned allocation relationships and does not guess changes to another module's migration history.
+## Logistics handoff
 
-## Validation to run on the developer machine
+Ahnaf supplies `ISalesLogistics` and `ILogisticsOrderAllocation` for live shipment planning and confirmation. For pickup and physical returns he must also provide `IMarketplaceCustodyEvidence` from verified records and call Marketplace in the same transaction. See the [lock and write sequence](marketplace-allocation.md). The API returns `503 module_unavailable` when a required adapter is absent. Test adapters stay in the integration test project.
 
-The source and tests in this delivery were prepared without a .NET SDK in the assistant workspace. They have received source review; a successful build, passing tests, live database connectivity, and portal operation have not been verified here.
+## Verification
 
-Use the repository's pinned .NET SDK and restored tool versions. After all source and registration files are applied, run:
+Use the pinned .NET SDK from the repository root.
 
 ```sh
-dotnet build HarvestBridge.slnx --no-restore
-dotnet test HarvestBridge.slnx --no-restore --filter FullyQualifiedName~Marketplace
-dotnet test HarvestBridge.slnx --no-restore
+dotnet tool restore
+dotnet restore HarvestBridge.slnx
+dotnet build HarvestBridge.slnx -c Release --no-restore
+dotnet test HarvestBridge.slnx -c Release --no-build
+dotnet ef migrations has-pending-model-changes --project DataAccess --startup-project Presentation/Api/HarvestBridge.csproj
 ```
 
-The new HTTP tests use the real Marketplace services through the host with isolated SQLite data. They cover public privacy, ownership and linked parents, input validation, retries, ETags, publication history, request stock invariance, pagination, and the existing Sales claim route. The allocation tests cover accepted-source validation, combined stock demand, rollback, once-only release, and verified whole-line custody transitions.
-
-The optional SQL Server test uses `HARVESTBRIDGE_TEST_SQLSERVER` and the existing generated-schema isolation harness. Configure it only for a disposable test user database. Without that variable it is skipped, so a green default test run does not establish SQL Server race behavior. The test races two plans for one lot and checks stale farmer rowversion rejection; it does not replace a full live portal acceptance run.
-
-## Finish the work in the Rafayet branch
-
-Apply one file, run its indicated build or focused test, commit that exact path, and push `origin Rafayet`. Once the complete suite passes, record the actual results in the PR, alongside any skipped SQL/other opt-in checks. Coordinate the migration and Logistics handoff before claiming the complete team workflow is ready for the shared database.
+The default SQLite suite exercises Marketplace, Sales and Settlement with synthetic records. Enable [disposable SQL Server databases and Newman](postman/README.md#automated-evidence) for the migration, contention and exported collection checks. Never point test settings at the shared course database.

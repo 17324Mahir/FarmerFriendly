@@ -8,7 +8,7 @@ Register `LotAllocationRepository` as scoped in DataAccess. Register `IMarketpla
 
 Do not register a permissive production implementation of `IMarketplaceCustodyEvidence`. Ahnaf supplies the real evidence adapter. Until it is registered, collection and physical-return mutations return `503 module_unavailable`.
 
-The shared database needs a migration containing the new `market.LotAllocations` table. Coordinate this migration with Mahir. The allocation adapter does not create, migrate, or connect to the shared database independently.
+The shared `Marketplace` migration creates `market.LotAllocations` with `OrderLineId` as its primary key and foreign key into Sales. The allocation adapter does not create, migrate, or connect to the shared database independently.
 
 ## Confirmation
 
@@ -66,4 +66,4 @@ The SQL Server concurrency test is opt-in. Supply `HARVESTBRIDGE_TEST_SQLSERVER`
 dotnet test HarvestBridge.slnx --filter FullyQualifiedName~MarketplaceAllocationSqlServerTests
 ```
 
-Without that environment variable, the SQL Server test is skipped. SQLite coverage does not prove SQL Server locking behavior. Run the full solution suite after registration and the shared migration review. These test sources were prepared without a .NET SDK in the assistant workspace; no passing build or test result is claimed here.
+Without that environment variable, the SQL Server test is skipped. SQLite coverage does not prove SQL Server locking behavior. Run the full solution suite after registration and the shared migration review.

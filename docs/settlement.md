@@ -14,7 +14,7 @@ Settlement is already part of the shared ASP.NET Core API on `Mahir`. The merged
 | Buyer and coordinator forms | [Settlement.tsx](../Presentation/Portal/src/features/settlement/Settlement.tsx) |
 | Persistence or integration tests | [SettlementModel.cs](../DataAccess/EF/SettlementModel.cs) and [SettlementWorkflowTests.cs](../tests/HarvestBridge.IntegrationTests/Sales/SettlementWorkflowTests.cs) |
 
-1. Run the [settlement fixture tests](#test-the-integration) before changing a handler. They exercise the real login, Sales and Settlement modules with test-only Marketplace and Logistics adapters.
+1. Run the [settlement fixture tests](#test-the-integration) before changing a handler. They exercise the real login, Sales and Settlement modules with synthetic Marketplace records and test-only Logistics adapters.
 2. Work with Ahnaf on the [shipment evidence handoff](#transactions-and-integration). For a confirmed order, live receiving needs Logistics to provide each line's actual dispatch weight and record `Received`. The shared API and tables are ready for that connection.
 3. Re-run the same workflow with both real modules when they are connected. Follow the [team pull request process](team-workflow.md#open-your-pull-request) and include your test results and the change in order state or balance.
 
