@@ -1,6 +1,8 @@
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HarvestBridge.DAL.Repositories
 {
@@ -43,12 +45,38 @@ namespace HarvestBridge.DAL.Repositories
             long lotId,
             CancellationToken cancellationToken = default)
         {
-            return LotsWithDetails()
+            IQueryable<Lot> query = _context.Lots.Where(
+                lot => lot.CooperativeId == cooperativeId && lot.Id == lotId);
+
+            // Owner commands already have a transaction from ICommandRunner.
+            // Lock the lot before authorizing/replaying so competing writers
+            // do not both take shared locks and then try to upgrade them.
+            if (_context.Database.CurrentTransaction is not null &&
+                _context.Database.IsSqlServer())
+            {
+                var entity = _context.Model.FindEntityType(typeof(Lot))!;
+
+                var table = _context.GetService<ISqlGenerationHelper>()
+                    .DelimitIdentifier(
+                        entity.GetTableName()!,
+                        entity.GetSchema());
+
+                var statement =
+                    $"SELECT * FROM {table} WITH (UPDLOCK,HOLDLOCK) " +
+                    "WHERE [CooperativeId] = {0} AND [Id] = {1}";
+
+                query = _context.Lots.FromSqlRaw(
+                    statement,
+                    cooperativeId,
+                    lotId);
+            }
+
+            return query
+                .Include(lot => lot.Grade)
+                .ThenInclude(grade => grade!.Crop)
+                .Include(lot => lot.Farmer)
                 .AsTracking()
-                .SingleOrDefaultAsync(
-                    lot => lot.CooperativeId == cooperativeId &&
-                           lot.Id == lotId,
-                    cancellationToken);
+                .SingleOrDefaultAsync(cancellationToken);
         }
 
         public Task<List<Lot>> ListPublishedLotsAsync(
