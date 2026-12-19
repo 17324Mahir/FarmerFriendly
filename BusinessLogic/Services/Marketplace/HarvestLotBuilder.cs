@@ -77,6 +77,16 @@ namespace HarvestBridge.BLL.Services.Marketplace
 
         public HarvestLotDraft Build()
         {
+            return Build(allowZeroStock: false);
+        }
+
+        public HarvestLotDraft BuildForEdit()
+        {
+            return Build(allowZeroStock: true);
+        }
+
+        private HarvestLotDraft Build(bool allowZeroStock)
+        {
             var crop = _crop;
             var grade = _grade;
 
@@ -97,10 +107,12 @@ namespace HarvestBridge.BLL.Services.Marketplace
                     "The selected grade does not belong to the selected crop.");
             }
 
-            if (_availableG <= 0)
+            if (_availableG < 0 || (!allowZeroStock && _availableG == 0))
             {
                 throw Invalid(
-                    "Available grams must be greater than zero when publishing a lot.");
+                    allowZeroStock
+                        ? "Available grams cannot be negative."
+                        : "Available grams must be greater than zero when publishing a lot.");
             }
 
             if (!_pricePerKg.HasValue)
