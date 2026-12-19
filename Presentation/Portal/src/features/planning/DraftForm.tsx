@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { apiRequest } from "@/lib/api";
+import type { RequestSummary } from "../marketplace/Market";
+import { Read } from "../shared/Controls";
+import { dateTime, kg, useList, version } from "../shared/data";
 import { Field, IdField, Section } from "./Fields";
 import { apiBase, idList, positiveId, type Plan, type PlanCommand } from "./planning";
 import s from "./planning.module.css";
@@ -30,29 +32,40 @@ export function DraftForm({ plan, etag, command, saved }: {
 
 export function ClaimForm({ command, onNotify }: { command: PlanCommand; onNotify: (text: string) => void }) {
   const [id, setId] = useState("");
-  const [version, setVersion] = useState("");
+  const queue = useList<RequestSummary>("/requests");
+  const choices = queue.data?.items.filter(r => r.status === "Open" && r.assignedCoordinatorId == null) ?? [];
+  const selected = choices.find(r => r.requestId === id);
   return <Section title="Claim an open request">
-    <p className={s.hint}>Choose a request from the <a className={s.textButton} href="#requests">request queue</a> or enter its ID below.</p>
-    <form onSubmit={e => { e.preventDefault(); void command.submit(async () => {
-      const requestId = positiveId(id, "the request ID");
-      const result = await command.run<{requestId: string}>(`${apiBase}/requests/${requestId}/claim`, {}, version.trim());
-      onNotify(`Request #${result.requestId} is now assigned to you.`);
-      setId(""); setVersion("");
-    }); }}>
-      <fieldset disabled={command.busy} className={s.form}>
-        <div className={s.grid}>
-          <IdField label="Request ID" value={id} onChange={e => { setId(e.target.value); setVersion(""); }} />
-          <Field label="Request version (ETag)" required value={version} onChange={e => setVersion(e.target.value)} />
-        </div>
-        <div className={s.actions}><button className={s.primary}>Claim request</button>
-          <button className={s.secondary} type="button" disabled={!id} onClick={() => void command.submit(async () => {
-            const requestId = positiveId(id, "the request ID");
-            const result = await apiRequest<unknown>(`${apiBase}/requests/${requestId}`);
-            if (!result.etag) throw new Error("Enter the request version from the Marketplace work queue.");
-            setVersion(result.etag);
-          })}>Look up version</button>
-        </div>
-      </fieldset>
-    </form>
+    <p className={s.hint}>After claiming, open the <a className={s.textButton} href="#requests">request queue</a> to review delivery and storage details.</p>
+    <Read resource={queue}>{page => (
+      <form onSubmit={e => { e.preventDefault(); void command.submit(async () => {
+        if (!selected) return;
+        const requestId = positiveId(selected.requestId, "the request ID");
+        const result = await command.run<{requestId: string}>(`${apiBase}/requests/${requestId}/claim`, {}, version(selected.etag));
+        onNotify(`Request #${result.requestId} is now assigned to you.`);
+        setId("");
+        await queue.load();
+      }); }}>
+        <fieldset disabled={command.busy || queue.loading} className={s.form}>
+          {choices.length ? (
+            <label className={s.field}>Unassigned request
+              <select required value={selected?.requestId ?? ""} onChange={e => setId(e.target.value)}>
+                <option value="">Choose a request</option>
+                {choices.map(r => <option key={r.requestId} value={r.requestId}>
+                  #{r.requestId} · {r.cropName || "Crop #" + r.cropId} · {kg(r.requestedG)} kg · {dateTime(r.deliveryStartUtc)} (Dhaka)
+                </option>)}
+              </select>
+            </label>
+          ) : <p className={s.hint}>{page.nextCursor ? "Load more to check the rest of the queue." : "No open requests are waiting for assignment."}</p>}
+          <div className={s.actions}>
+            {choices.length > 0 && <button className={s.primary} disabled={!selected}>Claim request</button>}
+            {page.nextCursor && <button type="button" className={s.secondary} onClick={() => void queue.load(page.nextCursor!)}>Load more</button>}
+            <button type="button" className={s.secondary} onClick={() => {
+              setId(""); command.clearError(); void queue.load();
+            }}>Refresh queue</button>
+          </div>
+        </fieldset>
+      </form>
+    )}</Read>
   </Section>;
 }
