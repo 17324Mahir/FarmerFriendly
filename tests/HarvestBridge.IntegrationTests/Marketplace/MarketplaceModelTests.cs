@@ -1,7 +1,9 @@
+using HarvestBridge.BLL;
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HarvestBridge.IntegrationTests.Marketplace
 {
@@ -9,6 +11,74 @@ namespace HarvestBridge.IntegrationTests.Marketplace
     {
         private static readonly DateTime StartUtc =
             new DateTime(2030, 1, 2, 4, 0, 0, DateTimeKind.Utc);
+
+        [Fact]
+        public void Sql_server_model_matches_the_shared_migration_snapshot()
+        {
+            // Use the same Identity schema version as the API without opening a database.
+            using var provider = new ServiceCollection().AddBusinessLogic(null).BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<HarvestBridgeDbContext>();
+            Assert.False(db.Database.HasPendingModelChanges());
+        }
+
+        [Fact]
+        public async Task Fresh_database_has_the_portal_grade_but_no_inventory_or_requests()
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+            await connection.OpenAsync();
+            await using var db = CreateContext(connection);
+            await db.Database.EnsureCreatedAsync();
+
+            var grade = await db.Grades.Include(g => g.Crop).SingleAsync(g => g.Id == 2);
+            Assert.Equal("A", grade.Code);
+            Assert.True(grade.IsActive);
+            Assert.Equal(1L, grade.CropId);
+            Assert.Equal("Tomatoes", grade.Crop!.Name);
+            Assert.True(grade.Crop.IsActive);
+            Assert.False(await db.Lots.AnyAsync());
+            Assert.False(await db.Requests.AnyAsync());
+        }
+
+        [Fact]
+        public async Task Plan_and_quote_protect_their_sources_before_confirmation()
+        {
+            await using var fixture = await MarketplaceAllocationFixture.CreateAsync(createOrders: false);
+            var db = fixture.Db;
+
+            var requestError = await Assert.ThrowsAsync<SqliteException>(
+                () => db.Requests.ExecuteDeleteAsync());
+            var lotError = await Assert.ThrowsAsync<SqliteException>(
+                () => db.Lots.ExecuteDeleteAsync());
+
+            Assert.Contains("FOREIGN KEY", requestError.Message);
+            Assert.Contains("FOREIGN KEY", lotError.Message);
+            Assert.Equal(2, await db.Set<PlanRequest>().CountAsync());
+            Assert.Equal(2, await db.Set<QuoteLine>().CountAsync());
+        }
+
+        [Fact]
+        public async Task Revising_a_lot_preserves_the_quoted_crop_and_grade_pair()
+        {
+            await using var fixture = await MarketplaceAllocationFixture.CreateAsync();
+            var db = fixture.Db;
+            var lot = await db.Lots.SingleAsync();
+            var acceptedGradeId = lot.GradeId;
+            lot.GradeId = 2;
+            lot.OfferRevision++;
+            await db.SaveChangesAsync();
+
+            var lines = await db.Set<QuoteLine>().ToListAsync();
+            Assert.All(lines, line => Assert.Equal(acceptedGradeId, line.GradeId));
+
+            // Both IDs exist, but the accepted grade belongs to tomatoes.
+            var otherCrop = new Crop { Name = "Test potatoes" };
+            db.Crops.Add(otherCrop);
+            await db.SaveChangesAsync();
+            lines[0].CropId = otherCrop.Id;
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Contains("FOREIGN KEY", Assert.IsType<SqliteException>(error.InnerException).Message);
+        }
 
         [Fact]
         public async Task Preferred_lot_link_survives_withdrawal_without_changing_stock()

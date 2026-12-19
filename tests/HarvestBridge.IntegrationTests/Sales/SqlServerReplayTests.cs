@@ -78,6 +78,6 @@ public sealed class SqlServerReplayTests
         var state = dispatched ? "Dispatched" : "Collected";
         Assert.Equal(5, await api.Inspect(db =>
             db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM FixtureBookings WHERE State={state}").SingleAsync()));
-        Assert.Equal(0L, (await api.Inspect(db => FixtureModules.ResourceAsync(db, 11)))!.Grams);
+        Assert.Equal(0L, await api.Inspect(db => db.Lots.Where(l => l.Id == 11).Select(l => l.AvailableG).SingleAsync()));
     }
 }

@@ -26,6 +26,7 @@ internal static class SalesModel
         var member = model.Entity<PlanRequest>();
         member.ToTable("PlanRequests", schema);
         member.HasOne(m => m.Plan).WithMany(p => p.Requests).HasForeignKey(m => m.PlanId);
+        member.HasOne<BuyerRequest>().WithMany().HasForeignKey(m => m.RequestId);
         member.HasIndex(m => new { m.PlanId, m.RequestId }).IsUnique();
         member.HasIndex(m => m.RequestId).IsUnique().HasFilter("[IsActive] = 1");
         member.HasAlternateKey(m => new { m.Id, m.PlanId, m.RequestId });
@@ -55,6 +56,10 @@ internal static class SalesModel
             table.HasCheckConstraint("CK_QuoteLines_Term", $"([TermCode]='ProduceAdvance' AND [ProduceAdvancePct] IS NOT NULL AND {percent} > 0 AND {percent} <= 100) OR ([TermCode] IN ('CashOnDelivery','FreightOnlyAdvance') AND [ProduceAdvancePct] IS NULL)");
         });
         line.HasOne<QuoteVersion>().WithMany(q => q.Lines).HasForeignKey(l => l.QuoteVersionId);
+        line.HasOne<Lot>().WithMany().HasForeignKey(l => l.LotId);
+        // The grade belongs to the accepted snapshot even if the farmer revises the lot.
+        line.HasOne<Grade>().WithMany().HasForeignKey(l => new { l.CropId, l.GradeId })
+            .HasPrincipalKey(g => new { g.CropId, g.Id });
         line.HasOne<ApplicationUser>().WithMany().HasForeignKey(l => l.FarmerId);
         line.HasIndex(l => new { l.QuoteVersionId, l.LotId }).IsUnique();
         line.HasIndex(l => new { l.LotId, l.QuoteVersionId });
@@ -85,6 +90,7 @@ internal static class SalesModel
         order.HasOne(o => o.QuoteVersion).WithMany().HasForeignKey(o => new { o.QuoteVersionId, o.PlanRequestId })
             .HasPrincipalKey(q => new { q.Id, q.PlanRequestId });
         order.HasOne<QuoteAcceptance>().WithMany().HasForeignKey(o => o.QuoteVersionId);
+        order.HasOne<BuyerRequest>().WithOne().HasForeignKey<SalesOrder>(o => o.RequestId);
         order.HasOne<ApplicationUser>().WithMany().HasForeignKey(o => o.BuyerId);
         order.HasIndex(o => o.RequestId).IsUnique();
         order.HasIndex(o => o.QuoteVersionId).IsUnique();

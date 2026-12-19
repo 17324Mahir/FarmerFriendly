@@ -38,6 +38,14 @@ internal sealed class SalesBrowser(HttpClient client, string csrf) : IDisposable
         }
     }
 
+    public async Task<string> RequestTag(string requestId)
+    {
+        var queue = await Send(HttpMethod.Get, "requests", HttpStatusCode.OK);
+        return queue.Body.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("requestId").GetString() == requestId)
+            .GetProperty("etag").GetString()!;
+    }
+
     public async Task<SalesReply> Send(HttpMethod method, string path, HttpStatusCode expected,
         object? body = null, string? etag = null, Guid? key = null, HttpStatusCode? alternative = null)
     {

@@ -1,3 +1,4 @@
+using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.BLL.Services.Sales.Planning;
 using HarvestBridge.BLL.Services.Settlement;
@@ -31,10 +32,9 @@ internal sealed class SalesApi(string? testSqlServer = null, bool useRealSettlem
                 services.AddDbContext<SalesTestDbContext>(sql.Configure);
                 services.AddScoped<HarvestBridgeDbContext>(sp => sp.GetRequiredService<SalesTestDbContext>());
             }
-            services.AddScoped<ISalesMarketplace, FixtureModules>();
             services.AddScoped<ISalesLogistics, FixtureModules>();
-            services.AddScoped<IMarketplaceOrderAllocation, FixtureModules>();
             services.AddScoped<ILogisticsOrderAllocation, FixtureModules>();
+            services.AddScoped<IMarketplaceCustodyEvidence, FixtureModules>();
             if (useRealSettlement)
             {
                 services.AddSingleton<FixtureSettlementEvidence>();

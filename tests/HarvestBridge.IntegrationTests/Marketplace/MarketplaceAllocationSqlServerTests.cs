@@ -74,8 +74,8 @@ namespace HarvestBridge.IntegrationTests.Marketplace
 
             var results = await Task.WhenAll(BookOne(0), BookOne(1));
 
-            Assert.Single(results.Where(success => success));
-            Assert.Single(results.Where(success => !success));
+            Assert.Single(results, success => success);
+            Assert.Single(results, success => !success);
             Assert.Equal(100000L,
                 await fixture.Db.Lots.Select(lot => lot.AvailableG).SingleAsync());
             Assert.Equal(1, await fixture.Db.LotAllocations.CountAsync());

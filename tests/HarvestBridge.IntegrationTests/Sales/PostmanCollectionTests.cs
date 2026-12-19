@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using HarvestBridge.BLL.Services.Sales;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -57,6 +58,7 @@ public sealed class PostmanCollectionTests(ITestOutputHelper output)
             var address = server.Features.Get<IServerAddressesFeature>()!.Addresses
                 .Single(uri => new Uri(uri).Scheme == "https");
             var env = Path.Combine(temporary.FullName, "environment.json");
+            var tags = await api.Inspect(db => db.Requests.ToDictionaryAsync(r => r.Id, r => SalesHttp.Tag(r.Version)));
             var variables = new Dictionary<string, string>
             {
                 ["baseUrl"] = address, ["scenario"] = scenario, ["registerPublic"] = "true",
@@ -64,8 +66,8 @@ public sealed class PostmanCollectionTests(ITestOutputHelper output)
                 ["buyerAEmail"] = "buyer-a@example.test", ["buyerAPassword"] = SalesApi.Password,
                 ["buyerBEmail"] = "buyer-b@example.test", ["buyerBPassword"] = SalesApi.Password,
                 ["registrationEmail"] = "public-buyer@example.test", ["registrationPassword"] = SalesApi.Password,
-                ["requestAETag"] = "\"" + Convert.ToBase64String(FixtureModules.Version(1)) + "\"",
-                ["requestBETag"] = "\"" + Convert.ToBase64String(FixtureModules.Version(1)) + "\"",
+                ["requestAETag"] = tags[AppendixA.FirstRequest],
+                ["requestBETag"] = tags[AppendixA.SecondRequest],
                 ["evidenceLine"] = "1", ["evidenceKind"] = "Dispatched"
             };
             await File.WriteAllTextAsync(env, JsonSerializer.Serialize(new

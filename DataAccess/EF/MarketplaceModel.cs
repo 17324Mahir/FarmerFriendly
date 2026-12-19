@@ -39,6 +39,15 @@ namespace HarvestBridge.DAL.EF
 
             grade.HasAlternateKey(g => new { g.CropId, g.Id });
 
+            // The portal and the Sales examples use crop 1, grade 2 for grade-A tomatoes.
+            grade.HasData(new Grade
+            {
+                Id = 2,
+                CropId = 1,
+                Code = "A",
+                IsActive = true
+            });
+
             // SQLite stores decimal values as text.
             // Cast them for numeric comparisons in check constraints.
             var price = sqlServer
@@ -277,8 +286,8 @@ namespace HarvestBridge.DAL.EF
                 .IsConcurrencyToken();
 
             allocation.HasOne(a => a.OrderLine)
-                .WithMany()
-                .HasForeignKey(a => a.OrderLineId);
+                .WithOne()
+                .HasForeignKey<LotAllocation>(a => a.OrderLineId);
 
             allocation.HasOne(a => a.Lot)
                 .WithMany()

@@ -99,16 +99,14 @@ public sealed class SqlServerContentionTests(ITestOutputHelper output)
                 Assert.Equal("Reserved", booking.State);
             });
             Assert.Equal(LotGrams, bookings.Sum(b => b.NetG));
-            Assert.Equal(0L, (await ResourceAsync(db, LotId))!.Grams);
+            Assert.Equal(0L, (await db.Lots.SingleAsync(l => l.Id == LotId)).AvailableG);
+            Assert.Equal(WinnerCount, await db.LotAllocations.CountAsync(a => a.LotId == LotId && a.State == "Reserved"));
             var trip = (await ResourceAsync(db, ContentionTrip))!;
             Assert.Equal((ContentionCount - WinnerCount) * OrderGrossGrams, trip.Grams);
             Assert.Equal((ContentionCount - WinnerCount) * OrderCrates, trip.Crates);
             Assert.Equal((ContentionCount - WinnerCount) * OrderFare, trip.Fare);
-            var fulfilled = await db.Database.SqlQuery<long>($"""
-                SELECT Id AS [Value] FROM FixtureResources
-                WHERE Id >= {FirstContentionRequest} AND Id < {FirstContentionRequest + ContentionCount}
-                AND State='Fulfilled'
-                """).OrderBy(id => id).ToArrayAsync();
+            var fulfilled = await db.Requests.Where(r => r.Status == "Fulfilled")
+                .OrderBy(r => r.Id).Select(r => r.Id).ToArrayAsync();
             Assert.Equal(winnerRequestIds, fulfilled);
             return true;
         });
@@ -118,26 +116,30 @@ public sealed class SqlServerContentionTests(ITestOutputHelper output)
     {
         // This case starts with accepted quotes. The HTTP workflow tests exercise drafting and consent.
         await using var tx = await db.Database.BeginTransactionAsync();
-        var lot = (await ResourceAsync(db, LotId))!;
+        var lot = await db.Lots.SingleAsync(l => l.Id == LotId);
         var coordinator = (await ResourceAsync(db, AppendixA.Trip))!.OwnerId;
-        var buyer = (await ResourceAsync(db, 101))!.OwnerId;
+        var buyer = (await db.Requests.SingleAsync(r => r.Id == AppendixA.FirstRequest)).BuyerId;
         var operatorId = (await ResourceAsync(db, AppendixA.Fare))!.OwnerId;
-        await db.Database.ExecuteSqlAsync($"UPDATE FixtureResources SET Grams={LotGrams} WHERE Id={LotId}");
+        lot.AvailableG = LotGrams;
+        var requests = Enumerable.Range(0, ContentionCount).Select(_ => Request(buyer, OrderGrams)).ToArray();
+        foreach (var request in requests) request.AssignedCoordinatorId = coordinator;
+        db.Requests.AddRange(requests);
+        await db.SaveChangesAsync();
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO FixtureResources (Id,Grams,Crates,OwnerId,Revision,State,Fare)
+            INSERT INTO FixtureResources (Id,Grams,Crates,OwnerId,State,Fare)
             VALUES ({ContentionTrip},{ContentionCount * OrderGrossGrams},{ContentionCount * OrderCrates},
-                {coordinator},1,'Open',{ContentionCount * OrderFare})
+                {coordinator},'Open',{ContentionCount * OrderFare})
             """);
         var now = DateTime.UtcNow;
         var plans = new List<SalesPlan>(ContentionCount);
-        for (var index = 0; index < ContentionCount; index++)
+        foreach (var request in requests)
         {
             var plan = new SalesPlan
             {
                 CooperativeId = 1, CoordinatorId = coordinator, TripId = ContentionTrip,
                 State = "Quoted", Round = 1, CreatedAtUtc = now
             };
-            plan.Requests.Add(new PlanRequest { RequestId = FirstContentionRequest + index });
+            plan.Requests.Add(new PlanRequest { RequestId = request.Id });
             plans.Add(plan);
         }
         db.AddRange(plans);
@@ -147,9 +149,8 @@ public sealed class SqlServerContentionTests(ITestOutputHelper output)
             var member = plan.Requests.Single();
             var fareId = FirstContentionFare + plan.Id - 1;
             await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO FixtureResources (Id,Grams,Crates,OwnerId,AssignedTo,Revision,State,Fare)
-                VALUES ({member.RequestId},{OrderGrams},0,{buyer},{coordinator},1,'Open',0),
-                    ({fareId},0,0,{operatorId},NULL,1,'Approved',{OrderFare})
+                INSERT INTO FixtureResources (Id,Grams,Crates,OwnerId,State,Fare)
+                VALUES ({fareId},0,0,{operatorId},'Approved',{OrderFare})
                 """);
             var quote = new QuoteVersion
             {
@@ -162,8 +163,8 @@ public sealed class SqlServerContentionTests(ITestOutputHelper output)
             };
             quote.Lines.Add(new QuoteLine
             {
-                LotId = LotId, OfferRevision = lot.Revision, FarmerId = lot.OwnerId,
-                FarmLabel = "Farm 1", CropId = 1, GradeId = 2, PickupPoint = "Cooperative collection",
+                LotId = LotId, OfferRevision = lot.OfferRevision, FarmerId = lot.FarmerId,
+                FarmLabel = "farm-1", CropId = 1, GradeId = 2, PickupPoint = "Cooperative collection",
                 PickupStartUtc = Pickup, PickupEndUtc = Pickup.AddHours(2), NetG = OrderGrams,
                 GrossG = OrderGrossGrams, Crates = OrderCrates, PricePerKgBdt = 100m,
                 TermCode = "CashOnDelivery", ProduceValueBdt = OrderGrams / 1_000m * 100m,
