@@ -1,3 +1,4 @@
+
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<ILotRepository, LotRepository>();
         services.AddScoped<IBuyerRequestRepository, BuyerRequestRepository>();
         services.AddScoped<LotAllocationRepository>();
+        services.AddScoped<LogisticsRepository>();
 
         return services;
     }
