@@ -1,6 +1,6 @@
 # Ahnaf · transport, storage and tracking
 
-Ahnaf owns transport, storage and driver tracking. Sales and Settlement are already in the shared API. The portal has Logistics screens and sample previews. Live workflows need your Logistics endpoints and the adapters below.
+Ahnaf owns transport, storage and driver tracking. The Logistics endpoints and adapters described here are implemented in the shared API. Read the [implementation handoff](ahnaf-logistics-handoff.md) for the delivered files, provider setup, migration process and verification limits, and the [Postman guide](postman/Ahnaf-README.md) for the complete HTTP demonstration. This document remains the module’s requirements and design reference.
 
 ## Start here
 
