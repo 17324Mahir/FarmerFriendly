@@ -5,7 +5,7 @@ import "@fontsource-variable/vollkorn/wght.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "HarvestBridge | Agricultural cooperative",
+  title: "FarmerFriendly | Agricultural cooperative",
   description: "Buy produce from local farms, plan shared deliveries and track orders in Bangladesh.",
 };
 

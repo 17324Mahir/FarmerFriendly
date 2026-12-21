@@ -1,6 +1,6 @@
 # Rafayet Marketplace handoff
 
-This change prepares the Marketplace backend for HarvestBridge: farmer listings, buyer requests, the Sales planning adapter, and stock allocation/custody ports. The API uses the existing Identity session, CSRF handling, command runner, and JSON conventions. Source code is organized in DataAccess, BusinessLogic, and Presentation/Api.
+This change prepares the Marketplace backend for FarmerFriendly: farmer listings, buyer requests, the Sales planning adapter, and stock allocation/custody ports. The API uses the existing Identity session, CSRF handling, command runner, and JSON conventions. Source code is organized in DataAccess, BusinessLogic, and Presentation/Api.
 
 ## Available workflows
 

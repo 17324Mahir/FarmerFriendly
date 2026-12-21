@@ -70,7 +70,7 @@ function pageInfo(slug: Page) {
 function Brand({ footer = false }: { footer?: boolean }) {
   const clipId = footer ? "footer-field" : "field";
   return (
-    <a href="#overview" className="brand" aria-label="HarvestBridge home">
+    <a href="#overview" className="brand" aria-label="FarmerFriendly home">
       <svg width="41" height="41" viewBox="0 0 44 44" fill="none" aria-hidden="true">
         <clipPath id={clipId}>
           <circle cx="22" cy="22" r="21" />
@@ -88,7 +88,7 @@ function Brand({ footer = false }: { footer?: boolean }) {
           />
         </g>
       </svg>
-      HarvestBridge
+      FarmerFriendly
     </a>
   );
 }

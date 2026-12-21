@@ -46,7 +46,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<ApiResponse<T>> {
-  if (!path.startsWith("/api/v1/")) throw new Error("Use a HarvestBridge API path.");
+  if (!path.startsWith("/api/v1/")) throw new Error("Use a FarmerFriendly API path.");
   let response: Response;
   try {
     response = await fetch(path, {
@@ -59,7 +59,7 @@ async function request<T>(path: string, init: RequestInit): Promise<ApiResponse<
     throw new ApiError(
       0,
       "network_unavailable",
-      "Could not reach HarvestBridge. Check your connection and try again.",
+      "Could not reach FarmerFriendly. Check your connection and try again.",
     );
   }
   const isJson = response.headers.get("content-type")?.includes("json");
@@ -84,7 +84,7 @@ async function request<T>(path: string, init: RequestInit): Promise<ApiResponse<
     throw new ApiError(
       response.status,
       "unexpected_response",
-      "HarvestBridge returned an unexpected response.",
+      "FarmerFriendly returned an unexpected response.",
     );
   return {
     data: response.status === 204 ? (undefined as T) : ((await response.json()) as T),

@@ -70,7 +70,7 @@ export default function AccountPanel({
       <button className={styles.close} type="button" onClick={onClose} aria-label="Close account dialog">
         ×
       </button>
-      <h2 id="account-title">{register ? "Create your account" : "Sign in to HarvestBridge"}</h2>
+      <h2 id="account-title">{register ? "Create your account" : "Sign in to FarmerFriendly"}</h2>
       <p className={styles.intro}>
         {register
           ? "Register as a buyer or farmer in the cooperative."

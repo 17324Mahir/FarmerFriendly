@@ -1,6 +1,6 @@
-# HarvestBridge assignment requirements
+# FarmerFriendly assignment requirements
 
-HarvestBridge is a Web API design for a cooperative that pools produce orders, transport and optional storage. The submission requires a running API, a migrated SQL Server database and an importable Postman collection with test evidence.
+FarmerFriendly is a Web API design for a cooperative that pools produce orders, transport and optional storage. The submission requires a running API, a migrated SQL Server database and an importable Postman collection with test evidence.
 
 ## Required architecture and deliverables
 

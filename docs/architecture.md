@@ -10,7 +10,7 @@ Deploy the React/TypeScript portal and ASP.NET Core 10 API behind one HTTPS orig
 flowchart LR
     P["Farmers, buyers and cooperative staff"] --> UI["React portal"]
     D["Driver's phone"] --> UI
-    UI -->|HTTPS JSON| API["HarvestBridge · Presentation"]
+    UI -->|HTTPS JSON| API["FarmerFriendly · Presentation"]
     API --> BLL["HarvestBridge.BLL · Business Logic"]
     BLL --> DAL["HarvestBridge.DAL · Data Access"]
     DAL --> DB[("SQL Server")]
