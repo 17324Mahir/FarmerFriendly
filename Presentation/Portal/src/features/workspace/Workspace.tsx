@@ -18,6 +18,7 @@ import { CoordinatorQuotes, OrdersList, PanelMessage, PlanList } from "./Records
 import { MemberHome, PublicHome, previewLink } from "./Home";
 import { Market, Requests } from "../marketplace/Market";
 import { Trips, Storage } from "../logistics/Operations";
+import { Profiles, Vehicles } from "../logistics/Setup";
 import { Driving } from "../logistics/Tracking";
 import { Problem } from "../shared/Controls";
 
@@ -300,8 +301,20 @@ export default function Workspace() {
           />
         );
       if (slug === "requests") return <Requests coordinator={coordinator} />;
-      if (slug === "trips") return <Trips coordinator={coordinator} />;
-      if (slug === "storage") return <Storage coordinator={coordinator} />;
+      if (slug === "trips")
+        return (
+          <>
+            <Trips coordinator={coordinator} />
+            {!coordinator && <Vehicles />}
+          </>
+        );
+      if (slug === "storage")
+        return (
+          <>
+            <Storage coordinator={coordinator} />
+            {!coordinator && <Profiles />}
+          </>
+        );
       if (slug === "driving") return <Driving />;
       if (slug === "participants") return <Participants />;
       if (role === "Buyer")

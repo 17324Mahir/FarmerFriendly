@@ -365,6 +365,18 @@ export function sample(path: string, role: ParticipantRole): unknown {
       longitude: 90.4,
       accuracyM: 30,
     };
+  if (p === "/vehicles")
+    return page([{ vehicleId: trip.vehicleId, registration: "SAMPLE-TRUCK-1", ratedGrossG: "1000000", ratedCrates: 50 }]);
+  if (p === "/storage-profiles")
+    return page([
+      { profileId: "1", providerId: "3", cropId: "1", profileCode: "TOMATO-VENT", revision: 1, factoryKind: "VentilatedCrates" },
+    ]);
+  if (p === "/providers")
+    return page([
+      role === "StorageOperator"
+        ? { providerId: "3", name: "Pilot Storage A", kind: "Storage" }
+        : { providerId: "1", name: "Pilot Transport A", kind: "Transport" },
+    ]);
   if (p === "/storage-bays") return page([bay]);
   if (p === "/trips/21/fare-requests")
     return page([{ planId: "31", revision: 1, amountBdt: "4000.00", fareOfferId: "52" }]);
