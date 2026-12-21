@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Settlement;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.DAL.Model;
@@ -106,7 +107,6 @@ internal static class SettlementPayments
         new(value.Ticks / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
 
     private static SalesResult Result(int status, Payment payment, AccountBalance balance) =>
-        new(status, new { PaymentId = payment.Id, payment.OrderId, payment.OrderLineId, payment.Amount,
-            payment.Kind, payment.Method, payment.Reference, payment.OccurredAtUtc, payment.RecordedAtUtc,
-            balance.BalanceDueBdt, balance.RefundableCreditBdt });
+        new(status, SettlementMapper.ToPaymentRecorded(
+            payment, balance.BalanceDueBdt, balance.RefundableCreditBdt));
 }

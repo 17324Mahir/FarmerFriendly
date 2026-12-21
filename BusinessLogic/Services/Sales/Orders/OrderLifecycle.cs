@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Sales;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.DAL.Model;
 
 namespace HarvestBridge.BLL.Services.Sales.Orders;
@@ -30,9 +31,7 @@ public static class OrderLifecycle
             throw new SalesError(409, "invalid_plan_state", "This plan cannot be cancelled in its current state.");
         }
         await scope.Repository.SaveChangesAsync(ct);
-        return new SalesResult(200, new { PlanId = plan.Id, plan.State,
-            Released = new { released.NetG, released.TripGrossG, released.TripCrates, released.FreightBdt,
-                released.BayDayGrossG, released.BayDayCrates }, OutstandingCustodyIds = released.OutstandingLineIds }, plan.Version);
+        return new SalesResult(200, SalesMapper.ToPlanCancelled(plan.Id, plan.State, released), plan.Version);
     }
 
     private static async Task<ReleasedResources> ReleaseAsync(SalesScope scope, SalesPlan plan, CurrentActor actor,
@@ -103,7 +102,7 @@ public static class OrderLifecycle
         if (plan.State == "Confirmed")
             await CompleteIfReady(scope, plan, actor, ct);
         await scope.Repository.SaveChangesAsync(ct);
-        return new SalesResult(201, new { PlanId = plan.Id, EventId = entry.Id, plan.State, entry.AtUtc }, plan.Version);
+        return new SalesResult(201, SalesMapper.ToPlanResolution(plan, entry), plan.Version);
     }
 
     // Logistics and Settlement call this inside their existing transaction after persisting physical

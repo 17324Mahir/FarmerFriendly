@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Logistics;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
@@ -64,10 +65,12 @@ public sealed partial class LogisticsCapacityService
             ct);
 
         var views = rows.Select(b =>
-            BayView(
+            LogisticsMapper.ToStorageBayView(
                 b,
+                MarketplaceHttp.Tag(b.Version),
                 days.Where(d => d.Day.BayId == b.Id)
-                    .Select(d => DayView(d.Day, d.Profile))
+                    .Select(d => LogisticsMapper.ToBayDayView(
+                        d.Day, d.Profile, MarketplaceHttp.Tag(d.Day.Version)))
                     .ToList()))
             .ToList();
 
@@ -118,7 +121,8 @@ public sealed partial class LogisticsCapacityService
                 await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
-                    201, BayView(bay), bay.Version);
+                    201, LogisticsMapper.ToStorageBayView(
+                        bay, MarketplaceHttp.Tag(bay.Version)), bay.Version);
             },
             ct);
     }
@@ -185,7 +189,8 @@ public sealed partial class LogisticsCapacityService
                 await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
-                    200, BayView(bay), bay.Version);
+                    200, LogisticsMapper.ToStorageBayView(
+                        bay, MarketplaceHttp.Tag(bay.Version)), bay.Version);
             },
             ct);
     }
@@ -313,7 +318,8 @@ public sealed partial class LogisticsCapacityService
 
                 return new CommandResponse(
                     created ? 201 : 200,
-                    DayView(day, profile),
+                    LogisticsMapper.ToBayDayView(
+                        day, profile, MarketplaceHttp.Tag(day.Version)),
                     day.Version);
             },
             ct);

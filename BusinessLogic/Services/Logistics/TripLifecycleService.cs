@@ -1,5 +1,6 @@
 using HarvestBridge.BLL.DTOs.Logistics;
 using HarvestBridge.BLL.DTOs.Sales;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.BLL.Services.Sales.Orders;
@@ -259,14 +260,11 @@ public sealed class TripLifecycleService(ICommandRunner commands)
 
                         await repository.SaveChangesAsync(token);
 
-                        return new CommandResponse(200, new
-                        {
-                            TripId = trip.Id,
-                            trip.Status,
-                            AtUtc = transitionTime,
-                            PlanIds = currentPlans,
-                            Etag = MarketplaceHttp.Tag(trip.Version)
-                        }, trip.Version);
+                        return new CommandResponse(
+                            200,
+                            LogisticsMapper.ToTripTransition(
+                                trip, transitionTime, currentPlans, MarketplaceHttp.Tag(trip.Version)),
+                            trip.Version);
                     }, ct);
             }
             catch (BookingSetChangedException) when (attempt < 2)

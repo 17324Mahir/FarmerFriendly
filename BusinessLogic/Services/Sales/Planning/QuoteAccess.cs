@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.Services.Identity;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.DAL.Model;
 
 namespace HarvestBridge.BLL.Services.Sales.Planning;
@@ -49,7 +50,8 @@ internal static class QuoteAccess
             quote.Acceptance = new QuoteAcceptance { QuoteVersionId = id, AcceptedBy = actor.UserId, AcceptedAtUtc = DateTime.UtcNow };
             scope.Repository.Add(new PlanEvent { PlanId = plan.Id, ActorId = actor.UserId, Kind = "QuoteAccepted", AtUtc = quote.Acceptance.AcceptedAtUtc });
         }
-        return new SalesResult(prior is null ? 201 : 200, new { quoteVersionId = id, quote.Acceptance!.AcceptedAtUtc });
+        return new SalesResult(prior is null ? 201 : 200,
+            SalesMapper.ToQuoteAccepted(id, quote.Acceptance!.AcceptedAtUtc));
     }
 
     private static async Task CheckOfferRevisions(SalesScope scope, QuoteVersion quote, SalesPlan plan, CancellationToken ct)
@@ -83,28 +85,4 @@ internal static class QuoteAccess
         }
     }
 
-    internal static object View(QuoteVersion q)
-    {
-        var produce = q.Lines.Sum(l => l.ProduceValueBdt);
-        var freight = q.Lines.Sum(l => l.FreightShareBdt);
-        var storage = q.Lines.Sum(l => l.StorageFeeBdt);
-        var advance = q.Lines.Sum(l => l.AdvanceDueBdt);
-        return new
-        {
-            quoteVersionId = q.Id, q.PlanRequest.RequestId, q.PlanRequest.PlanId, q.Round, q.BuyerId, q.RequestRevision,
-            q.TripId, q.FareOfferId, q.Destination, q.DeliveryStartUtc, q.DeliveryEndUtc, q.TripDestination,
-            q.PickupFromUtc, q.PickupToUtc, q.DeliverFromUtc, q.DeliverToUtc, q.IssuedAtUtc,
-            accepted = q.Acceptance is not null, acceptedAtUtc = q.Acceptance?.AcceptedAtUtc,
-            lines = q.Lines.OrderBy(l => l.LotId).Select(l => new
-            {
-                quoteLineId = l.Id, l.LotId, l.FarmerId, l.FarmLabel, l.CropId, l.GradeId, l.PickupPoint, l.PickupStartUtc,
-                l.PickupEndUtc, l.PackingDetails, l.NetG, l.GrossG, l.Crates, l.PricePerKgBdt, l.TermCode,
-                l.ProduceAdvancePct, l.ProduceValueBdt, l.FreightShareBdt, l.StorageFeeBdt, l.AdvanceDueBdt,
-                storageDays = l.StorageDays.OrderBy(d => d.Date).Select(d => new {
-                    d.BayDayId, d.BayId, d.Date, d.ProfileId, d.ProfileRevision, d.GrossG, d.Crates, d.FeeBdt
-                })
-            }), produceValueBdt = produce, freightShareBdt = freight, storageFeeBdt = storage, dueNowBdt = advance,
-            totalBdt = produce + freight + storage, expectedDeliveryBalanceBdt = produce + freight + storage - advance
-        };
-    }
 }

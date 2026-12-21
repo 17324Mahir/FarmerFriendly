@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Marketplace;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Identity;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
@@ -61,7 +62,10 @@ namespace HarvestBridge.BLL.Services.Marketplace
                 return new PageDto<RequestDetailsDto>
                 {
                     Items = page.Select(request =>
-                        Details(request, byRequest[request.Id])).ToList(),
+                        MarketplaceMapper.ToRequestDetails(
+                            request,
+                            byRequest[request.Id],
+                            MarketplaceHttp.Tag(request.Version))).ToList(),
 
                     NextCursor = nextCursor
                 };
@@ -87,7 +91,8 @@ namespace HarvestBridge.BLL.Services.Marketplace
             {
                 Items = queue
                     .Take(PageSize)
-                    .Select(Summary)
+                    .Select(request => MarketplaceMapper.ToRequestSummary(
+                        request, MarketplaceHttp.Tag(request.Version)))
                     .ToList(),
 
                 NextCursor = NextCursor(queue)
@@ -124,7 +129,8 @@ namespace HarvestBridge.BLL.Services.Marketplace
 
             return new CommandResponse(
                 200,
-                Details(request, references),
+                MarketplaceMapper.ToRequestDetails(
+                    request, references, MarketplaceHttp.Tag(request.Version)),
                 request.Version);
         }
 
@@ -528,7 +534,8 @@ namespace HarvestBridge.BLL.Services.Marketplace
 
             return new CommandResponse(
                 status,
-                Details(request, references),
+                MarketplaceMapper.ToRequestDetails(
+                    request, references, MarketplaceHttp.Tag(request.Version)),
                 request.Version);
         }
 
@@ -537,84 +544,6 @@ namespace HarvestBridge.BLL.Services.Marketplace
             return rows.Count > PageSize
                 ? MarketplaceHttp.MakeIdCursor(rows[PageSize - 1].Id)
                 : null;
-        }
-
-        private static RequestSummaryDto Summary(
-            BuyerRequest request)
-        {
-            var result = new RequestSummaryDto();
-
-            FillSummary(result, request);
-
-            return result;
-        }
-
-        private static RequestDetailsDto Details(
-            BuyerRequest request,
-            IEnumerable<RequestLotRef> references)
-        {
-            var sources = references
-                .OrderBy(reference => reference.LotId)
-                .ToList();
-
-            var result = new RequestDetailsDto
-            {
-                Destination = request.Destination,
-                StorageFrom = request.StorageFrom,
-                StorageUntil = request.StorageUntil,
-
-                LotIds = sources
-                    .Select(reference => reference.LotId)
-                    .ToArray(),
-
-                Lots = sources
-                    .Where(reference => reference.Lot is not null)
-                    .Select(reference => PublicLot(reference.Lot!))
-                    .ToList()
-            };
-
-            FillSummary(result, request);
-
-            return result;
-        }
-
-        private static void FillSummary(
-            RequestSummaryDto result,
-            BuyerRequest request)
-        {
-            result.RequestId = request.Id;
-            result.CropId = request.CropId;
-            result.GradeId = request.GradeId;
-            result.CropName = request.Grade?.Crop?.Name ?? "";
-            result.GradeCode = request.Grade?.Code ?? "";
-            result.RequestedG = request.RequestedG;
-            result.DeliveryStartUtc = request.DeliveryStartUtc;
-            result.DeliveryEndUtc = request.DeliveryEndUtc;
-            result.Status = request.Status;
-            result.Revision = request.Revision;
-            result.AssignedCoordinatorId = request.AssignedCoordinatorId;
-            result.SubmittedAtUtc = request.SubmittedAtUtc;
-            result.Etag = MarketplaceHttp.Tag(request.Version);
-        }
-
-        private static LotSummaryDto PublicLot(Lot lot)
-        {
-            return new LotSummaryDto
-            {
-                LotId = lot.Id,
-                CropId = lot.CropId,
-                GradeId = lot.GradeId,
-                CropName = lot.Grade?.Crop?.Name ?? "",
-                GradeCode = lot.Grade?.Code ?? "",
-                FarmLabel = lot.Farmer?.DisplayName ?? "",
-                AvailableG = lot.AvailableG,
-                PricePerKg = lot.PricePerKg,
-                PaymentTerm = lot.PaymentTerm,
-                AdvancePercent = lot.AdvancePercent,
-                PickupStartUtc = lot.PickupStartUtc,
-                PickupEndUtc = lot.PickupEndUtc,
-                PublicationState = lot.PublicationState
-            };
         }
 
         private static CommandException Missing()

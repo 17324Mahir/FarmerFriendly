@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HarvestBridge.BLL.DTOs.Logistics;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Orders;
@@ -353,11 +354,5 @@ public sealed class HandlingService(ICommandRunner commands)
     }
 
     private static CommandResponse View(HandlingEvent e) =>
-        new(200, new
-        {
-            EventId = e.Id,
-            e.OrderLineId,
-            Kind = e.Kind,
-            e.AtUtc
-        });
+        new(200, LogisticsMapper.ToHandlingEvent(e));
 }

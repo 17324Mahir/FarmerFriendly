@@ -49,53 +49,6 @@ public sealed partial class LogisticsCapacityService : ILogisticsCapacityService
             : null
         };
 
-    private static TripView TripView(
-        Trip trip,
-        IReadOnlyList<long>? plans = null) => new(
-        trip.Id,
-        trip.VehicleId,
-        trip.CoordinatorId,
-        trip.DriverId,
-        trip.DriverAssignmentRevision,
-        trip.Destination,
-        trip.PickupFromUtc,
-        trip.PickupToUtc,
-        trip.DeliverFromUtc,
-        trip.DeliverToUtc,
-        trip.MaxGrossG,
-        trip.MaxCrates,
-        trip.MaxGrossG - trip.UsedGrossG,
-        trip.MaxCrates - trip.UsedCrates,
-        trip.FareBudgetBdt,
-        trip.CommittedFareBdt,
-        trip.Status,
-        MarketplaceHttp.Tag(trip.Version),
-        plans ?? []);
-
-    private static StorageBayView BayView(
-        StorageBay bay,
-        IReadOnlyList<BayDayView>? days = null) => new(
-        bay.Id,
-        bay.ProviderId,
-        bay.Code,
-        bay.Location,
-        bay.IsActive,
-        MarketplaceHttp.Tag(bay.Version),
-        days ?? []);
-
-    private static BayDayView DayView(
-        BayDay day,
-        StorageProfile profile) => new(
-        day.Id,
-        day.LocalDate,
-        day.ProfileId,
-        profile.ProfileCode,
-        day.MaxGrossG,
-        day.MaxCrates,
-        day.MaxGrossG - day.UsedGrossG,
-        day.MaxCrates - day.UsedCrates,
-        MarketplaceHttp.Tag(day.Version));
-
     // Coordinators see the cooperative's providers. Operators see only those they work for.
     private static ProviderScope Providers(CurrentActor actor, string kind) =>
         new(actor.CooperativeId, kind,

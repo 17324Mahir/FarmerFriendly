@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Sales;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Identity;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
@@ -42,15 +43,14 @@ public sealed class PlanningService(SalesScope reads, ICommandRunner commands)
             (scope, token) => QuoteIssuer.Issue(scope, id, round, actor, version, token), ct);
     }
 
-    public async Task<object> ListPlansAsync(CurrentActor actor, string? cursor, CancellationToken ct)
+    public async Task<PlansPageResponse> ListPlansAsync(CurrentActor actor, string? cursor, CancellationToken ct)
     {
         var after = SalesHttp.ParseCursor(cursor);
         var data = await reads.Repository.ListPlansAsync(actor, after, PageSize + 1, ct);
-        return new
-        {
-            items = data.Take(PageSize).Select(p => new { p.PlanId, p.TripId, p.Round, p.State, etag = SalesHttp.Tag(p.Version) }),
-            nextCursor = data.Count > PageSize ? SalesHttp.MakeCursor(data[PageSize - 1].PlanId) : null
-        };
+        var rows = data.Take(PageSize).ToArray();
+        return new PlansPageResponse(
+            rows.Select(plan => SalesMapper.ToPlanSummary(plan, SalesHttp.Tag(plan.Version))).ToArray(),
+            data.Count > PageSize ? SalesHttp.MakeCursor(rows[^1].PlanId) : null);
     }
 
     public async Task<SalesResult> ReadPlanAsync(long id, CurrentActor actor, CancellationToken ct)
@@ -59,27 +59,26 @@ public sealed class PlanningService(SalesScope reads, ICommandRunner commands)
         if (!ParticipantResource.Coordinator(plan.CooperativeId, plan.CoordinatorId).Allows(actor))
             throw PlanAccess.Forbidden();
         var requests = await reads.Repository.ReadPlanRequestsAsync(plan, ct);
-        return new SalesResult(200, new { planId = id, plan.TripId, plan.Round, plan.State, requests }, plan.Version);
+        return new SalesResult(200,
+            SalesMapper.ToPlanDetails(id, plan.TripId, plan.Round, plan.State, requests), plan.Version);
     }
 
-    public async Task<object> HistoryAsync(long id, CurrentActor actor, string? cursor, CancellationToken ct)
+    public async Task<QuoteHistoryResponse> HistoryAsync(long id, CurrentActor actor, string? cursor, CancellationToken ct)
     {
         var request = await PlanAccess.Request(reads, id, actor, ct);
         QuoteAccess.AuthorizeRequest(request, actor);
         var after = SalesHttp.ParseCursor(cursor);
         var rows = await reads.Repository.QuoteHistoryAsync(id, actor, after, PageSize + 1, ct);
-        return new
-        {
-            items = rows.Take(PageSize).Select(QuoteAccess.View),
-            nextCursor = rows.Length > PageSize ? SalesHttp.MakeCursor(rows[PageSize - 1].Id) : null
-        };
+        var items = rows.Take(PageSize).ToArray();
+        return SalesMapper.ToQuoteHistory(items,
+            rows.Length > PageSize ? SalesHttp.MakeCursor(items[^1].Id) : null);
     }
 
-    public async Task<object> ReadQuoteAsync(long id, CurrentActor actor, CancellationToken ct)
+    public async Task<QuoteVersionResponse> ReadQuoteAsync(long id, CurrentActor actor, CancellationToken ct)
     {
         var (quote, _) = await QuoteAccess.Load(reads, id, null, actor, false, ct);
         await reads.Repository.LoadQuoteLinesAsync(quote, ct);
-        return QuoteAccess.View(quote);
+        return SalesMapper.ToQuoteVersion(quote);
     }
 
     public Task<CommandResponse> AcceptAsync(long id, long? requestId, CurrentActor actor,

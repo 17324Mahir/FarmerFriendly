@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Logistics;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
@@ -25,18 +26,8 @@ public sealed partial class LogisticsCapacityService
         var providers = await data.ListProvidersAsync(
             actor.CooperativeId, kind, coordinator ? null : actor.UserId, ct);
 
-        return new
-        {
-            Items = providers.Select(p => new
-                {
-                    ProviderId = p.Id,
-                    p.Name,
-                    p.Kind
-                })
-                .ToArray(),
-
-            NextCursor = (string?)null
-        };
+        return new ProvidersPageResponse(
+            providers.Select(LogisticsMapper.ToProvider).ToArray(), null);
     }
 
     public async Task<object> VehiclesAsync(
@@ -56,14 +47,7 @@ public sealed partial class LogisticsCapacityService
         var vehicles = await data.ListVehiclesAsync(
             Providers(actor, "Transport"), providerId, after, PageSize + 1, ct);
 
-        var rows = vehicles.Select(v => new
-            {
-                VehicleId = v.Id,
-                v.ProviderId,
-                v.Registration,
-                v.RatedGrossG,
-                v.RatedCrates
-            })
+        var rows = vehicles.Select(LogisticsMapper.ToVehicle)
             .ToList();
 
         return Page(rows, v => v.VehicleId);
@@ -122,15 +106,8 @@ public sealed partial class LogisticsCapacityService
 
                 return new CommandResponse(
                     201,
-                    new
-                    {
-                        VehicleId = vehicle.Id,
-                        vehicle.ProviderId,
-                        vehicle.Registration,
-                        vehicle.RatedGrossG,
-                        vehicle.RatedCrates,
-                        Etag = MarketplaceHttp.Tag(vehicle.Version)
-                    },
+                    LogisticsMapper.ToVehicleCreated(
+                        vehicle, MarketplaceHttp.Tag(vehicle.Version)),
                     vehicle.Version);
             },
             ct);
@@ -157,16 +134,8 @@ public sealed partial class LogisticsCapacityService
         var rows = await data.ListProfilesAsync(
             Providers(actor, "Storage"), providerId, cropId, after, PageSize + 1, ct);
 
-        var page = rows.Select(p => new
-        {
-            ProfileId = p.Id,
-            p.ProviderId,
-            p.CropId,
-            p.ProfileCode,
-            p.Revision,
-            p.FactoryKind,
-            Checklist = StorageHandlingFactory.For(p).Checklist
-        }).ToList();
+        var page = rows.Select(p => LogisticsMapper.ToStorageProfile(
+            p, StorageHandlingFactory.For(p).Checklist)).ToList();
 
         return Page(page, p => p.ProfileId);
     }
@@ -257,16 +226,8 @@ public sealed partial class LogisticsCapacityService
 
                 return new CommandResponse(
                     201,
-                    new
-                    {
-                        ProfileId = profile.Id,
-                        profile.ProviderId,
-                        profile.CropId,
-                        profile.ProfileCode,
-                        profile.Revision,
-                        profile.FactoryKind,
-                        Checklist = StorageHandlingFactory.For(profile).Checklist
-                    });
+                    LogisticsMapper.ToStorageProfileCreated(
+                        profile, StorageHandlingFactory.For(profile).Checklist));
             },
             ct);
     }

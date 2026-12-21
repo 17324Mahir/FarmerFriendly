@@ -7,13 +7,13 @@ namespace HarvestBridge.BLL.Services.Sales.Orders;
 
 public sealed class OrdersService(SalesScope reads, ICommandRunner commands)
 {
-    public Task<object> ListAsync(CurrentActor actor, string? cursor, CancellationToken ct) =>
+    public Task<OrdersPageResponse> ListAsync(CurrentActor actor, string? cursor, CancellationToken ct) =>
         OrderQueries.ListAsync(reads, actor, cursor, ct);
 
-    public Task<object> DetailAsync(CurrentActor actor, long id, CancellationToken ct) =>
+    public Task<OrderDetailsResponse> DetailAsync(CurrentActor actor, long id, CancellationToken ct) =>
         OrderQueries.DetailAsync(reads, actor, id, ct);
 
-    public Task<object> MilestonesAsync(CurrentActor actor, long id, CancellationToken ct) =>
+    public Task<OrderMilestonesResponse> MilestonesAsync(CurrentActor actor, long id, CancellationToken ct) =>
         OrderQueries.MilestonesAsync(reads, actor, id, ct);
 
     public Task<CommandResponse> ConfirmAsync(long id, ConfirmCommand command, CurrentActor actor,

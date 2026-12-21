@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Settlement;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.BLL.Services.Sales.Orders;
@@ -69,8 +70,7 @@ internal static class SettlementReceipts
         await shipment.AppendReceivedAsync(scope, order.OrderId, order.Lines.Select(line => line.OrderLineId).ToArray(), ct);
         await repository.SaveChangesAsync(ct);
         await OrderLifecycle.UpdateFromEvidenceAsync(scope, order.PlanId, actor, ct);
-        return new SalesResult(201, new { ReceiptId = receipt.Id, receipt.OrderId, receipt.InvoiceTotal,
-            receipt.DueAtIssue, receipt.CreditAtIssue });
+        return new SalesResult(201, SettlementMapper.ToReceiptCreated(receipt));
     }
 
     internal static async Task<Dictionary<long, long>> DispatchAsync(ISettlementShipmentEvidence shipment,
@@ -92,15 +92,5 @@ internal static class SettlementReceipts
         await repository.FindReceiptAsync(orderId, receiptId, ct)
         ?? throw new SalesError(404, "not_found", "Receipt not found on this order.");
 
-    internal static object View(Receipt receipt) => new
-    {
-        ReceiptId = receipt.Id, receipt.OrderId, receipt.IssuedAtUtc,
-        receipt.ProduceTotal, receipt.FreightTotal, receipt.StorageTotal, receipt.InvoiceTotal,
-        receipt.NetPaidAtIssue, receipt.DueAtIssue, receipt.CreditAtIssue,
-        Lines = receipt.Lines.OrderBy(l => l.OrderLineId).Select(l => new {
-            l.OrderLineId, l.FarmLabel, l.DispatchedG, l.DeliveredG, l.AcceptedG,
-            RejectedG = l.DeliveredG - l.AcceptedG, ShortG = l.DispatchedG - l.DeliveredG,
-            l.DiscrepancyNote, l.PricePerKg, l.AcceptedValue, l.FreightShare, l.StorageShare, l.AdvancePaidAtIssue
-        }).ToArray()
-    };
+    internal static ReceiptResponse View(Receipt receipt) => SettlementMapper.ToReceipt(receipt);
 }

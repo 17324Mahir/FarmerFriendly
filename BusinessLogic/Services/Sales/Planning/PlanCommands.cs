@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Sales;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.DAL.Model;
 
 namespace HarvestBridge.BLL.Services.Sales.Planning;
@@ -19,7 +20,7 @@ internal static class PlanCommands
             throw PlanAccess.Conflict("Only an unassigned open request can be claimed.");
         var updated = await scope.Port<ISalesMarketplace>().ClaimAsync(scope, id, actor.CooperativeId,
             actor.UserId, request.Version, ct);
-        return new SalesResult(200, new { requestId = updated.Id, updated.Revision, coordinatorId = updated.AssignedCoordinatorId }, updated.Version);
+        return new SalesResult(200, SalesMapper.ToClaimRequest(updated), updated.Version);
     }
 
     internal static async Task AuthorizeDraft(SalesScope scope, PlanInput input, CurrentActor actor, CancellationToken ct)
@@ -66,6 +67,6 @@ internal static class PlanCommands
         if (id.HasValue) scope.TouchPlan(plan);
         await scope.Repository.SaveChangesAsync(ct);
         scope.Repository.Add(new PlanEvent { PlanId = plan.Id, ActorId = actor.UserId, Kind = id.HasValue ? "PlanEdited" : "PlanCreated", AtUtc = DateTime.UtcNow });
-        return new SalesResult(id.HasValue ? 200 : 201, new { planId = plan.Id, plan.Round, plan.State }, plan.Version);
+        return new SalesResult(id.HasValue ? 200 : 201, SalesMapper.ToPlan(plan), plan.Version);
     }
 }

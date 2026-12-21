@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.Services.Sales.Planning;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.DAL.Model;
 
 namespace HarvestBridge.BLL.Services.Sales.Orders;
@@ -58,11 +59,7 @@ internal static class Confirmation
         plan.ConfirmedAtUtc = now;
         scope.Repository.Add(new PlanEvent { PlanId = plan.Id, ActorId = actor.UserId, Kind = "Confirmed", AtUtc = now });
         await scope.Repository.SaveChangesAsync(ct);
-        return new SalesResult(201, new
-        {
-            PlanId = plan.Id, Round = round,
-            Orders = bookings.Select(o => new { o.RequestId, o.OrderId }).ToArray()
-        }, plan.Version);
+        return new SalesResult(201, SalesMapper.ToPlanConfirmed(plan.Id, round, bookings), plan.Version);
     }
 
     private static async Task CheckRequests(SalesScope scope, SalesPlan plan, List<QuoteVersion> quotes,

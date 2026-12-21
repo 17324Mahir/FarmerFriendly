@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Identity;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
 using Microsoft.AspNetCore.Identity;
@@ -30,7 +31,7 @@ public sealed class AccountService(AccountRepository accounts, SignInManager<App
         };
 
         var created = await accounts.RegisterAsync(user, request.Password, request.Role, cancellationToken);
-        return (created, created.Succeeded ? new AccountSummary(user.Id, user.DisplayName, request.Role) : null);
+        return (created, created.Succeeded ? IdentityMapper.ToAccountSummary(user, request.Role) : null);
     }
 
     public async Task<AccountSummary?> LoginAsync(LoginRequest request)
@@ -45,7 +46,7 @@ public sealed class AccountService(AccountRepository accounts, SignInManager<App
 
         var result = await signIn.PasswordSignInAsync(user, request.Password,
             isPersistent: false, lockoutOnFailure: true);
-        return result.Succeeded ? new AccountSummary(user.Id, user.DisplayName, roles[0]) : null;
+        return result.Succeeded ? IdentityMapper.ToAccountSummary(user, roles[0]) : null;
     }
 
     public Task<bool> IsSessionCurrentAsync(CurrentActor actor, string stamp, CancellationToken ct) =>

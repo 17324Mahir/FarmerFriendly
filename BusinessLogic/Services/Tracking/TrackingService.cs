@@ -1,5 +1,6 @@
 using HarvestBridge.BLL.DTOs.Marketplace;
 using HarvestBridge.BLL.DTOs.Tracking;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
@@ -26,14 +27,8 @@ public sealed class TrackingService(
 
         return new PageDto<DriverTripDto>
         {
-            Items = rows.Take(PageSize).Select(row => new DriverTripDto
-            {
-                TripId = row.TripId,
-                Destination = row.Destination,
-                Status = row.Status,
-                DeliverFromUtc = row.DeliverFromUtc,
-                SessionId = row.SessionId
-            }).ToList(),
+            Items = rows.Take(PageSize).Select(row => TrackingMapper.ToDriverTrip(
+                row.TripId, row.Destination, row.Status, row.DeliverFromUtc, row.SessionId)).ToList(),
             NextCursor = rows.Count > PageSize
                 ? MarketplaceHttp.MakeIdCursor(rows[PageSize - 1].TripId)
                 : null
@@ -65,7 +60,7 @@ public sealed class TrackingService(
                 if (existing is not null &&
                     existing.DriverId == actor.UserId &&
                     existing.DriverAssignmentRevision == trip.DriverAssignmentRevision)
-                    return new CommandResponse(200, SessionView(existing));
+                    return new CommandResponse(200, TrackingMapper.ToSession(existing));
 
                 var now = Now();
 
@@ -87,7 +82,7 @@ public sealed class TrackingService(
                 sessions.Add(session);
                 await sessions.SaveChangesAsync(token);
 
-                return new CommandResponse(201, SessionView(session));
+                return new CommandResponse(201, TrackingMapper.ToSession(session));
             }, ct);
     }
 
@@ -120,7 +115,7 @@ public sealed class TrackingService(
                     await new TrackingRepository(scope.Db).SaveChangesAsync(token);
                 }
 
-                return new CommandResponse(200, SessionView(session));
+                return new CommandResponse(200, TrackingMapper.ToSession(session));
             }, ct);
     }
 
@@ -169,7 +164,7 @@ public sealed class TrackingService(
                             "This sample ID was already used with different values.");
                     }
 
-                    return new CommandResponse(200, FixView(existing));
+                    return new CommandResponse(200, TrackingMapper.ToFixResult(existing));
                 }
 
                 var sample = new TrackingSample
@@ -186,7 +181,7 @@ public sealed class TrackingService(
                 samples.Add(sample);
                 await samples.SaveChangesAsync(token);
 
-                return new CommandResponse(201, FixView(sample));
+                return new CommandResponse(201, TrackingMapper.ToFixResult(sample));
             }, ct);
     }
 
@@ -208,25 +203,9 @@ public sealed class TrackingService(
         var fix = await tracking.FindLatestSampleAsync(
             tripId, actor.UserId, actor.CooperativeId, now, ct);
 
-        if (fix is null)
-            return new { Available = false };
-
-        var age = (int)Math.Min(
-            int.MaxValue,
-            Math.Max(0, Math.Floor(
-                (now - fix.CapturedAtUtc).TotalSeconds)));
-
-        return new TrackingPositionDto
-        {
-            SessionId = fix.SessionId,
-            CapturedAtUtc = fix.CapturedAtUtc,
-            ReceivedAtUtc = fix.ReceivedAtUtc,
-            Latitude = (double)fix.Latitude,
-            Longitude = (double)fix.Longitude,
-            AccuracyM = (double)fix.AccuracyM,
-            AgeSeconds = age,
-            Stale = age >= 60
-        };
+        return fix is null
+            ? TrackingMapper.Unavailable()
+            : TrackingMapper.ToPosition(fix, now);
     }
 
     private async Task<long> DiscoverTripAsync(
@@ -369,24 +348,6 @@ public sealed class TrackingService(
     private DateTime Now() =>
         MarketplaceHttp.NormalizeUtc(
             clock.GetUtcNow().UtcDateTime, "server time");
-
-    private static TrackingSessionDto SessionView(
-        TrackingSession session) => new()
-        {
-            SessionId = session.Id,
-            TripId = session.TripId,
-            StartedAtUtc = session.StartedAtUtc,
-            EndedAtUtc = session.EndedAtUtc,
-            EndReason = session.EndReason
-        };
-
-    private static TrackingFixResultDto FixView(
-        TrackingSample sample) => new()
-        {
-            SessionId = sample.SessionId,
-            SampleId = sample.SampleId,
-            ReceivedAtUtc = sample.ReceivedAtUtc
-        };
 
     private static CommandException Forbidden() =>
         new(403, "forbidden", "Access denied.");

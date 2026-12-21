@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Settlement;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.BLL.Services.Sales.Orders;
@@ -9,14 +10,16 @@ namespace HarvestBridge.BLL.Services.Settlement;
 
 internal static class SettlementDisputes
 {
-    internal static async Task<object> ListAsync(SettlementRepository repository, long orderId, string? cursor,
+    internal static async Task<DisputesPageResponse> ListAsync(SettlementRepository repository, long orderId, string? cursor,
         CancellationToken ct)
     {
         const int limit = 50;
         var from = SalesHttp.ParseCursor(cursor);
         var rows = await repository.ListDisputesAsync(orderId, from, limit + 1, ct);
-        return new { Items = rows.Take(limit).Select(View).ToArray(),
-            NextCursor = rows.Count > limit ? SalesHttp.MakeCursor(rows[limit - 1].Id) : null };
+        var items = rows.Take(limit).ToArray();
+        return SettlementMapper.ToDisputesPage(
+            items.Select(dispute => SettlementMapper.ToDispute(dispute, SalesHttp.Tag(dispute.Version))),
+            rows.Count > limit ? SalesHttp.MakeCursor(items[^1].Id) : null);
     }
 
     internal static async Task<SalesResult> OpenAsync(SettlementRepository repository, SettlementOrder order,
@@ -37,7 +40,7 @@ internal static class SettlementDisputes
         };
         repository.AddDispute(entry);
         await repository.SaveChangesAsync(ct);
-        return new SalesResult(201, View(entry), entry.Version);
+        return new SalesResult(201, SettlementMapper.ToDispute(entry, SalesHttp.Tag(entry.Version)), entry.Version);
     }
 
     internal static async Task<SalesResult> ResolveAsync(SalesScope scope, SettlementRepository repository,
@@ -56,10 +59,6 @@ internal static class SettlementDisputes
         await repository.SaveChangesAsync(ct);
         if (order.PlanState == "Confirmed")
             await OrderLifecycle.UpdateFromEvidenceAsync(scope, order.PlanId, actor, ct);
-        return new SalesResult(200, View(entry), entry.Version);
+        return new SalesResult(200, SettlementMapper.ToDispute(entry, SalesHttp.Tag(entry.Version)), entry.Version);
     }
-
-    private static object View(Dispute entry) => new { DisputeId = entry.Id, entry.ReceiptId, entry.OrderLineId,
-        entry.OpenedAtUtc, entry.Reason, entry.Status, Decision = entry.Resolution,
-        entry.ResolvedAtUtc, Etag = SalesHttp.Tag(entry.Version) };
 }

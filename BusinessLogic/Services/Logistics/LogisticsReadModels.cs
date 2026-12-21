@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Logistics;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.DAL.Model;
 
@@ -26,7 +27,7 @@ public sealed partial class LogisticsCapacityService
 
             var profile = stay.FirstOrDefault()?.Profile;
 
-            return new HandlingLineView(
+            return LogisticsMapper.ToHandlingLine(
                 row.LineId,
                 row.Source.PickupPoint,
                 row.Source.NetG,
@@ -82,7 +83,7 @@ public sealed partial class LogisticsCapacityService
 
             // Bay operators receive handling instructions,
             // never the buyer's prices or payment evidence.
-            return new HandlingLineView(
+            return LogisticsMapper.ToHandlingLine(
                 lineId,
                 "",
                 source.NetG,

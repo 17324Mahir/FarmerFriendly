@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Sales;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.DAL.Model;
 
 namespace HarvestBridge.BLL.Services.Sales.Planning;
@@ -82,8 +83,7 @@ internal static class QuoteIssuer
         plan.State = "Quoted";
         scope.Repository.Add(new PlanEvent { PlanId = id, ActorId = actor.UserId, Kind = "QuotesIssued", AtUtc = now });
         await scope.Repository.SaveChangesAsync(ct);
-        return new SalesResult(201, new { planId = id, plan.Round, quotes = versions.Select(q =>
-            new { q.PlanRequest.RequestId, quoteVersionId = q.Id }).ToArray() }, plan.Version);
+        return new SalesResult(201, SalesMapper.ToQuotesIssued(id, plan.Round, versions), plan.Version);
     }
 
     private static QuoteLine Freeze(QuoteLineInput source, RequestFacts request, LotFacts lot, TripFacts trip,

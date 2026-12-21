@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Settlement;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.BLL.Services.Settlement.Exports;
@@ -10,7 +11,7 @@ namespace HarvestBridge.BLL.Services.Settlement;
 
 public sealed class SettlementService(SalesScope scope, SettlementRepository repository, ICommandRunner commands)
 {
-    public async Task<object> ReadSummaryAsync(CurrentActor actor, long orderId, CancellationToken ct)
+    public async Task<SettlementSummaryResponse> ReadSummaryAsync(CurrentActor actor, long orderId, CancellationToken ct)
     {
         var order = await SettlementOrderFacts.ReadAsync(scope, actor, orderId, ct);
         var ledger = await SettlementLedger.ReadAsync(repository, orderId, ct);
@@ -20,19 +21,11 @@ public sealed class SettlementService(SalesScope scope, SettlementRepository rep
             scope.TryPort<ISettlementShipmentEvidence>() is { } shipment)
             dispatch = await SettlementReceipts.DispatchAsync(shipment, scope, order, ct);
 
-        return new
-        {
-            OrderId = orderId, ReceiptId = ledger.Receipt?.Id, ReceiptIssued = ledger.Receipt is not null,
-            AdvancesPaidBdt = ledger.AdvancesPaid, balance.BalanceDueBdt, balance.RefundableCreditBdt,
-            Lines = order.Lines.Select(line => new {
-                line.OrderLineId, DispatchedG = dispatch.TryGetValue(line.OrderLineId, out var grams) ? (long?)grams : null,
-                AdvanceDueBdt = line.RequiredAdvanceBdt, AdvancePaidBdt = ledger.AdvanceFor(line.OrderLineId)
-            }).ToArray(),
-            Payments = actor.Role == ParticipantRoles.Coordinator ? ledger.Payments.Select(payment => new {
-                PaymentId = payment.Id, payment.OrderLineId, payment.Kind, payment.Method, payment.Amount,
-                payment.Reference, payment.RecordedBy, payment.OccurredAtUtc, payment.RecordedAtUtc
-            }).ToArray() : null
-        };
+        return SettlementMapper.ToSummary(
+            orderId, ledger.Receipt?.Id, ledger.Receipt is not null,
+            ledger.AdvancesPaid, balance.BalanceDueBdt, balance.RefundableCreditBdt,
+            order.Lines, dispatch, ledger.Payments,
+            actor.Role == ParticipantRoles.Coordinator);
     }
 
     public Task<CommandResponse> RecordPaymentAsync(CurrentActor actor, long orderId, RecordPayment command,
@@ -51,7 +44,7 @@ public sealed class SettlementService(SalesScope scope, SettlementRepository rep
             (s, store, order, token) => SettlementReceipts.IssueAsync(s, store, order, actor, command, token), ct);
     }
 
-    public async Task<object> ReadReceiptAsync(CurrentActor actor, long orderId, long receiptId, CancellationToken ct)
+    public async Task<ReceiptResponse> ReadReceiptAsync(CurrentActor actor, long orderId, long receiptId, CancellationToken ct)
     {
         await SettlementOrderFacts.ReadAsync(scope, actor, orderId, ct);
         return SettlementReceipts.View(await SettlementReceipts.ReadAsync(repository, orderId, receiptId, ct));
@@ -66,7 +59,7 @@ public sealed class SettlementService(SalesScope scope, SettlementRepository rep
             ?? throw new SalesError(404, "export_format_not_found", "Choose the HTML or CSV receipt format.");
     }
 
-    public async Task<object> ListDisputesAsync(CurrentActor actor, long orderId, string? cursor, CancellationToken ct)
+    public async Task<DisputesPageResponse> ListDisputesAsync(CurrentActor actor, long orderId, string? cursor, CancellationToken ct)
     {
         await SettlementOrderFacts.ReadAsync(scope, actor, orderId, ct);
         return await SettlementDisputes.ListAsync(repository, orderId, cursor, ct);

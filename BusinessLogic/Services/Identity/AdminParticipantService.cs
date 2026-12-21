@@ -1,5 +1,6 @@
 using System.Globalization;
 using HarvestBridge.BLL.DTOs.Identity;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
 using Microsoft.AspNetCore.Identity;
@@ -13,7 +14,7 @@ public sealed class AdminParticipantService(AccountRepository accounts)
         const int limit = 50;
         RequireAdmin(actor);
         var rows = await accounts.ListManagedAsync(actor.CooperativeId, afterId, limit + 1, ct);
-        var items = rows.Take(limit).Select(ToSummary).ToArray();
+        var items = rows.Take(limit).Select(IdentityMapper.ToParticipantSummary).ToArray();
         return new(items, rows.Count > limit ? items[^1].Id.ToString(CultureInfo.InvariantCulture) : null);
     }
 
@@ -33,7 +34,7 @@ public sealed class AdminParticipantService(AccountRepository accounts)
         };
         var result = await accounts.RegisterAsync(user, request.Password, ParticipantRoles.Coordinator, ct);
         return (result, result.Succeeded
-            ? new ParticipantAccountSummary(user.Id, user.DisplayName, email, ParticipantRoles.Coordinator, user.IsActive)
+            ? IdentityMapper.ToParticipantSummary(user, ParticipantRoles.Coordinator)
             : null);
     }
 
@@ -42,11 +43,8 @@ public sealed class AdminParticipantService(AccountRepository accounts)
         RequireAdmin(actor);
         var account = await accounts.SetActiveAsync(actor.CooperativeId, id, active, ct)
             ?? throw new CommandException(404, "not_found", "Participant account not found.");
-        return ToSummary(account);
+        return IdentityMapper.ToParticipantSummary(account);
     }
-
-    private static ParticipantAccountSummary ToSummary(ManagedParticipant account) =>
-        new(account.Id, account.DisplayName, account.Email, account.Role, account.IsActive);
 
     private static void RequireAdmin(CurrentActor actor)
     {

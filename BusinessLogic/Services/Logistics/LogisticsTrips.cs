@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Logistics;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales.Planning;
 using HarvestBridge.BLL.Services.Tracking;
@@ -50,8 +51,9 @@ public sealed partial class LogisticsCapacityService
             rows.Select(t => t.Id).ToArray(), ct);
 
         return Page(
-            rows.Select(t => TripView(
+            rows.Select(t => LogisticsMapper.ToTripView(
                 t,
+                MarketplaceHttp.Tag(t.Version),
                 memberships
                     .Where(m => m.TripId == t.Id)
                     .Select(m => m.PlanId)
@@ -69,7 +71,7 @@ public sealed partial class LogisticsCapacityService
         var plans = await data.ListTripPlanIdsAsync(id, activeOnly: true, ct);
 
         return new CommandResponse(
-            200, TripView(trip, plans), trip.Version);
+            200, LogisticsMapper.ToTripView(trip, MarketplaceHttp.Tag(trip.Version), plans), trip.Version);
     }
 
     public Task<CommandResponse> CreateTripAsync(
@@ -134,7 +136,7 @@ public sealed partial class LogisticsCapacityService
                 await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
-                    201, TripView(trip), trip.Version);
+                    201, LogisticsMapper.ToTripView(trip, MarketplaceHttp.Tag(trip.Version)), trip.Version);
             },
             ct);
     }
@@ -252,7 +254,7 @@ public sealed partial class LogisticsCapacityService
                 await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
-                    200, TripView(trip), trip.Version);
+                    200, LogisticsMapper.ToTripView(trip, MarketplaceHttp.Tag(trip.Version)), trip.Version);
             },
             ct);
     }
@@ -288,7 +290,7 @@ public sealed partial class LogisticsCapacityService
                     .Where(q => q.PlanId == p.Id)
                     .ToArray();
 
-                return new FareRequestView(
+                return LogisticsMapper.ToFareRequest(
                     p.Id,
                     p.State,
                     p.Round,
@@ -412,17 +414,7 @@ public sealed partial class LogisticsCapacityService
                 sales.TouchPlan(plan);
                 await Repo(scope).SaveChangesAsync(token);
 
-                return new CommandResponse(
-                    201,
-                    new
-                    {
-                        FareOfferId = offer.Id,
-                        offer.TripId,
-                        offer.PlanId,
-                        offer.Revision,
-                        offer.AmountBdt,
-                        offer.ApprovedAtUtc
-                    });
+                return new CommandResponse(201, LogisticsMapper.ToFareOfferCreated(offer));
             },
             ct);
     }

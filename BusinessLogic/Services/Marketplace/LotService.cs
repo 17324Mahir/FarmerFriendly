@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Marketplace;
+using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Identity;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
@@ -75,7 +76,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
 
                     return new CommandResponse(
                         201,
-                        OwnerView(stored),
+                        MarketplaceMapper.ToFarmerLot(stored, MarketplaceHttp.Tag(stored.Version)),
                         stored.Version);
                 },
                 cancellationToken);
@@ -132,7 +133,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
             {
                 Items = rows
                     .Take(PageSize)
-                    .Select(SummaryView)
+                    .Select(MarketplaceMapper.ToLotSummary)
                     .ToList(),
 
                 NextCursor = rows.Count > PageSize
@@ -171,7 +172,8 @@ namespace HarvestBridge.BLL.Services.Marketplace
             {
                 Items = rows
                     .Take(PageSize)
-                    .Select(OwnerView)
+                    .Select(lot => MarketplaceMapper.ToFarmerLot(
+                        lot, MarketplaceHttp.Tag(lot.Version)))
                     .ToList(),
 
                 NextCursor = rows.Count > PageSize
@@ -202,7 +204,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
             {
                 return new CommandResponse(
                     200,
-                    OwnerView(lot),
+                    MarketplaceMapper.ToFarmerLot(lot, MarketplaceHttp.Tag(lot.Version)),
                     lot.Version);
             }
 
@@ -216,7 +218,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
             // never an owner DTO cast to its base.
             return new CommandResponse(
                 200,
-                SummaryView(lot));
+                MarketplaceMapper.ToLotSummary(lot));
         }
 
         public async Task<CommandResponse> ReadFarmerAsync(
@@ -234,7 +236,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
 
             return new CommandResponse(
                 200,
-                OwnerView(lot),
+                MarketplaceMapper.ToFarmerLot(lot, MarketplaceHttp.Tag(lot.Version)),
                 lot.Version);
         }
 
@@ -342,7 +344,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
 
                     return new CommandResponse(
                         200,
-                        OwnerView(stored),
+                        MarketplaceMapper.ToFarmerLot(stored, MarketplaceHttp.Tag(stored.Version)),
                         stored.Version);
                 },
                 cancellationToken);
@@ -402,7 +404,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
                     // and all request references.
                     return new CommandResponse(
                         200,
-                        OwnerView(lot),
+                        MarketplaceMapper.ToFarmerLot(lot, MarketplaceHttp.Tag(lot.Version)),
                         lot.Version);
                 },
                 cancellationToken);
@@ -539,62 +541,6 @@ namespace HarvestBridge.BLL.Services.Marketplace
             lot.PickupStartUtc = draft.PickupStartUtc;
             lot.PickupEndUtc = draft.PickupEndUtc;
             lot.PackingDetails = draft.PackingDetails;
-        }
-
-        private static LotSummaryDto SummaryView(Lot lot)
-        {
-            var result = new LotSummaryDto();
-
-            CopySummary(lot, result);
-
-            return result;
-        }
-
-        private static FarmerLotDto OwnerView(Lot lot)
-        {
-            var result = new FarmerLotDto
-            {
-                PickupPoint = lot.PickupPoint,
-                PackingDetails = lot.PackingDetails,
-                OfferRevision = lot.OfferRevision,
-                PublishedAtUtc = lot.PublishedAtUtc,
-                Etag = MarketplaceHttp.Tag(lot.Version)
-            };
-
-            CopySummary(lot, result);
-
-            return result;
-        }
-
-        private static void CopySummary(
-            Lot lot,
-            LotSummaryDto result)
-        {
-            var grade = lot.Grade
-                ?? throw new InvalidOperationException(
-                    "Load the lot grade before mapping.");
-
-            var crop = grade.Crop
-                ?? throw new InvalidOperationException(
-                    "Load the crop before mapping.");
-
-            var farmer = lot.Farmer
-                ?? throw new InvalidOperationException(
-                    "Load the farmer before mapping.");
-
-            result.LotId = lot.Id;
-            result.CropId = lot.CropId;
-            result.GradeId = lot.GradeId;
-            result.CropName = crop.Name;
-            result.GradeCode = grade.Code;
-            result.FarmLabel = farmer.DisplayName;
-            result.AvailableG = lot.AvailableG;
-            result.PricePerKg = lot.PricePerKg;
-            result.PaymentTerm = lot.PaymentTerm;
-            result.AdvancePercent = lot.AdvancePercent;
-            result.PickupStartUtc = lot.PickupStartUtc;
-            result.PickupEndUtc = lot.PickupEndUtc;
-            result.PublicationState = lot.PublicationState;
         }
 
         private static void RequirePublished(Lot lot)
