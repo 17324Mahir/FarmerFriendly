@@ -107,6 +107,58 @@ namespace HarvestBridge.DAL.Migrations
                     b.ToTable("Users", "identity");
                 });
 
+            modelBuilder.Entity("HarvestBridge.DAL.Model.BayDay", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BayId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("LocalDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("MaxCrates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MaxGrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProfileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("UsedCrates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UsedGrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId");
+
+                    b.HasIndex("BayId", "LocalDate")
+                        .IsUnique();
+
+                    b.HasIndex("LocalDate", "BayId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("LocalDate", "BayId"), new[] { "ProfileId", "MaxGrossG", "UsedGrossG", "MaxCrates", "UsedCrates" });
+
+                    b.ToTable("BayDays", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_BayDays_Capacity", "[MaxGrossG] > 0 AND [MaxCrates] > 0 AND [UsedGrossG] >= 0 AND [UsedGrossG] <= [MaxGrossG] AND [UsedCrates] >= 0 AND [UsedCrates] <= [MaxCrates]");
+                        });
+                });
+
             modelBuilder.Entity("HarvestBridge.DAL.Model.BuyerRequest", b =>
                 {
                     b.Property<long>("Id")
@@ -421,6 +473,51 @@ namespace HarvestBridge.DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HarvestBridge.DAL.Model.FareOffer", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("AmountBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime>("ApprovedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("ApprovedBy")
+                        .HasColumnType("int");
+
+                    b.Property<long>("PlanId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedBy");
+
+                    b.HasIndex("TripId");
+
+                    b.HasIndex("PlanId", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("FareOffers", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_FareOffers_Amount", "[AmountBdt] >= 0");
+
+                            t.HasCheckConstraint("CK_FareOffers_Revision", "[Revision] > 0");
+                        });
+                });
+
             modelBuilder.Entity("HarvestBridge.DAL.Model.Grade", b =>
                 {
                     b.Property<long>("Id")
@@ -454,6 +551,61 @@ namespace HarvestBridge.DAL.Migrations
                             Code = "A",
                             CropId = 1L,
                             IsActive = true
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.HandlingEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ActorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("ChecklistEvidence")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<long?>("DispatchedNetG")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<long>("OrderLineId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ProfileId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("ProfileId");
+
+                    b.HasIndex("OrderLineId", "Kind")
+                        .IsUnique();
+
+                    b.HasIndex("OrderLineId", "AtUtc", "Id");
+
+                    b.ToTable("HandlingEvents", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_HandlingEvents_Dispatch", "([Kind] = 'Dispatched' AND [DispatchedNetG] IS NOT NULL AND [DispatchedNetG] > 0) OR ([Kind] <> 'Dispatched' AND [DispatchedNetG] IS NULL)");
+
+                            t.HasCheckConstraint("CK_HandlingEvents_Intake", "[Kind] <> 'InStorage' OR ([ProfileId] IS NOT NULL AND [ChecklistEvidence] IS NOT NULL AND LTRIM(RTRIM([ChecklistEvidence])) <> '')");
+
+                            t.HasCheckConstraint("CK_HandlingEvents_Kind", "[Kind] IN ('Collected','InStorage','StorageReleased','Returned','Dispatched','Received')");
                         });
                 });
 
@@ -775,6 +927,93 @@ namespace HarvestBridge.DAL.Migrations
                         .IsUnique();
 
                     b.ToTable("PlanRequests", "sales");
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.Provider", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("CooperativeId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CooperativeId", "Kind", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Providers", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_Providers_Kind", "[Kind] IN ('Transport','Storage')");
+
+                            t.HasCheckConstraint("CK_Providers_Name", "LTRIM(RTRIM([Name])) <> ''");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1L,
+                            CooperativeId = 1,
+                            IsActive = true,
+                            Kind = "Transport",
+                            Name = "Pilot Transport A"
+                        },
+                        new
+                        {
+                            Id = 2L,
+                            CooperativeId = 1,
+                            IsActive = true,
+                            Kind = "Transport",
+                            Name = "Pilot Transport B"
+                        },
+                        new
+                        {
+                            Id = 3L,
+                            CooperativeId = 1,
+                            IsActive = true,
+                            Kind = "Storage",
+                            Name = "Pilot Storage A"
+                        },
+                        new
+                        {
+                            Id = 4L,
+                            CooperativeId = 1,
+                            IsActive = true,
+                            Kind = "Storage",
+                            Name = "Pilot Storage B"
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.ProviderStaff", b =>
+                {
+                    b.Property<long>("ProviderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProviderId", "UserId");
+
+                    b.HasIndex("UserId", "ProviderId");
+
+                    b.ToTable("ProviderStaff", "logistics");
                 });
 
             modelBuilder.Entity("HarvestBridge.DAL.Model.QuoteAcceptance", b =>
@@ -1295,6 +1534,508 @@ namespace HarvestBridge.DAL.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HarvestBridge.DAL.Model.StorageBay", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<long>("ProviderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)")
+                        .HasDefaultValue("Storage");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProviderId", "Code")
+                        .IsUnique();
+
+                    b.HasIndex("ProviderId", "ProviderKind");
+
+                    b.ToTable("Bays", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_Bays_Code", "LTRIM(RTRIM([Code])) <> ''");
+
+                            t.HasCheckConstraint("CK_Bays_Location", "LTRIM(RTRIM([Location])) <> ''");
+
+                            t.HasCheckConstraint("CK_Bays_ProviderKind", "[ProviderKind] = 'Storage'");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.StorageProfile", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CropId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FactoryKind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<string>("ProfileCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<long>("ProviderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)")
+                        .HasDefaultValue("Storage");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CropId");
+
+                    b.HasIndex("ProviderId", "ProviderKind");
+
+                    b.HasIndex("ProviderId", "ProfileCode", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("StorageProfiles", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_StorageProfiles_Code", "LTRIM(RTRIM([ProfileCode])) <> ''");
+
+                            t.HasCheckConstraint("CK_StorageProfiles_Factory", "[FactoryKind] IN ('VentilatedCrates','CoveredDry')");
+
+                            t.HasCheckConstraint("CK_StorageProfiles_ProviderKind", "[ProviderKind] = 'Storage'");
+
+                            t.HasCheckConstraint("CK_StorageProfiles_Revision", "[Revision] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.StorageReservation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BayDayId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Crates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("GrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("OrderLineId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProfileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId");
+
+                    b.HasIndex("OrderLineId", "BayDayId")
+                        .IsUnique();
+
+                    b.HasIndex("BayDayId", "State", "OrderLineId");
+
+                    b.ToTable("StorageReservations", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_StorageReservations_Load", "[GrossG] > 0 AND [Crates] > 0");
+
+                            t.HasCheckConstraint("CK_StorageReservations_State", "[State] IN ('Held','Occupied','Released')");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.TrackingSample", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("AccuracyM")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime>("CapturedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("SampleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("SessionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "SampleId")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId", "CapturedAtUtc", "Id")
+                        .IsDescending(false, true, false);
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("SessionId", "CapturedAtUtc", "Id"), new[] { "Latitude", "Longitude", "AccuracyM", "ReceivedAtUtc" });
+
+                    b.ToTable("Samples", "tracking", t =>
+                        {
+                            t.HasCheckConstraint("CK_TrackingSamples_Accuracy", "[AccuracyM] >= 0");
+
+                            t.HasCheckConstraint("CK_TrackingSamples_Latitude", "[Latitude] >= -90 AND [Latitude] <= 90");
+
+                            t.HasCheckConstraint("CK_TrackingSamples_Longitude", "[Longitude] >= -180 AND [Longitude] <= 180");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.TrackingSession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("DriverAssignmentRevision")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DriverId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime?>("EndedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DriverId");
+
+                    b.HasIndex("TripId")
+                        .IsUnique()
+                        .HasFilter("[EndedAtUtc] IS NULL");
+
+                    b.HasIndex("TripId", "DriverAssignmentRevision", "StartedAtUtc")
+                        .IsDescending(false, false, true);
+
+                    b.ToTable("Sessions", "tracking", t =>
+                        {
+                            t.HasCheckConstraint("CK_TrackingSessions_Assignment", "[DriverAssignmentRevision] > 0");
+
+                            t.HasCheckConstraint("CK_TrackingSessions_End", "([EndedAtUtc] IS NULL AND [EndReason] IS NULL) OR ([EndedAtUtc] IS NOT NULL AND [EndedAtUtc] >= [StartedAtUtc] AND [EndReason] IS NOT NULL AND LTRIM(RTRIM([EndReason])) <> '')");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.Trip", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<decimal>("CommittedFareBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("CoordinatorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("DeliverFromUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("DeliverToUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<DateTime?>("DispatchedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("DriverAssignmentRevision")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DriverId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("FareBudgetBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("MaxCrates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MaxGrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("PickupFromUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("PickupToUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<int>("UsedCrates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UsedGrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("VehicleId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VehicleId");
+
+                    b.HasIndex("CoordinatorId", "Status", "Id");
+
+                    b.HasIndex("Destination", "Status", "DeliverFromUtc");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Destination", "Status", "DeliverFromUtc"), new[] { "PickupFromUtc", "PickupToUtc", "DeliverToUtc", "MaxGrossG", "UsedGrossG", "MaxCrates", "UsedCrates", "FareBudgetBdt", "CommittedFareBdt" });
+
+                    b.HasIndex("DriverId", "Status", "Id");
+
+                    b.ToTable("Trips", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_Trips_Capacity", "[MaxGrossG] > 0 AND [MaxCrates] > 0 AND [UsedGrossG] >= 0 AND [UsedGrossG] <= [MaxGrossG] AND [UsedCrates] >= 0 AND [UsedCrates] <= [MaxCrates]");
+
+                            t.HasCheckConstraint("CK_Trips_Destination", "LTRIM(RTRIM([Destination])) <> ''");
+
+                            t.HasCheckConstraint("CK_Trips_DriverRevision", "[DriverAssignmentRevision] > 0");
+
+                            t.HasCheckConstraint("CK_Trips_Fare", "[FareBudgetBdt] >= 0 AND [CommittedFareBdt] >= 0 AND [CommittedFareBdt] <= [FareBudgetBdt]");
+
+                            t.HasCheckConstraint("CK_Trips_State", "[Status] IN ('Open','Dispatched','Completed','Cancelled')");
+
+                            t.HasCheckConstraint("CK_Trips_Windows", "[PickupFromUtc] < [PickupToUtc] AND [DeliverFromUtc] < [DeliverToUtc] AND [PickupFromUtc] < [DeliverToUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.TripReservation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Crates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("FareOfferId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("FreightShareBdt")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<long>("GrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("OrderLineId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderLineId")
+                        .IsUnique();
+
+                    b.HasIndex("FareOfferId", "TripId");
+
+                    b.HasIndex("TripId", "State", "OrderLineId");
+
+                    b.ToTable("TripReservations", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_TripReservations_Freight", "[FreightShareBdt] >= 0");
+
+                            t.HasCheckConstraint("CK_TripReservations_Load", "[GrossG] > 0 AND [Crates] > 0");
+
+                            t.HasCheckConstraint("CK_TripReservations_State", "[State] IN ('Held','Collected','Dispatched','Released','Received')");
+                        });
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.Vehicle", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ProviderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)")
+                        .HasDefaultValue("Transport");
+
+                    b.Property<int>("RatedCrates")
+                        .HasColumnType("int");
+
+                    b.Property<long>("RatedGrossG")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Registration")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProviderId", "ProviderKind");
+
+                    b.HasIndex("ProviderId", "Registration")
+                        .IsUnique();
+
+                    b.ToTable("Vehicles", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_Vehicles_ProviderKind", "[ProviderKind] = 'Transport'");
+
+                            t.HasCheckConstraint("CK_Vehicles_RatedCapacity", "[RatedGrossG] > 0 AND [RatedCrates] > 0");
+
+                            t.HasCheckConstraint("CK_Vehicles_Registration", "LTRIM(RTRIM([Registration])) <> ''");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<int>", b =>
                 {
                     b.Property<int>("Id")
@@ -1488,6 +2229,21 @@ namespace HarvestBridge.DAL.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("HarvestBridge.DAL.Model.BayDay", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.StorageBay", null)
+                        .WithMany()
+                        .HasForeignKey("BayId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.StorageProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HarvestBridge.DAL.Model.BuyerRequest", b =>
                 {
                     b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", "AssignedCoordinator")
@@ -1575,6 +2331,27 @@ namespace HarvestBridge.DAL.Migrations
                     b.Navigation("ReceiptLine");
                 });
 
+            modelBuilder.Entity("HarvestBridge.DAL.Model.FareOffer", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.SalesPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.Trip", null)
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HarvestBridge.DAL.Model.Grade", b =>
                 {
                     b.HasOne("HarvestBridge.DAL.Model.Crop", "Crop")
@@ -1584,6 +2361,26 @@ namespace HarvestBridge.DAL.Migrations
                         .IsRequired();
 
                     b.Navigation("Crop");
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.HandlingEvent", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrderLineId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.StorageProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("HarvestBridge.DAL.Model.Lot", b =>
@@ -1714,6 +2511,30 @@ namespace HarvestBridge.DAL.Migrations
                         .IsRequired();
 
                     b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.Provider", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.Cooperative", null)
+                        .WithMany()
+                        .HasForeignKey("CooperativeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.ProviderStaff", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.Provider", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HarvestBridge.DAL.Model.QuoteAcceptance", b =>
@@ -1900,6 +2721,129 @@ namespace HarvestBridge.DAL.Migrations
                     b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("CoordinatorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.StorageBay", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.Provider", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId", "ProviderKind")
+                        .HasPrincipalKey("Id", "Kind")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.StorageProfile", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.Crop", null)
+                        .WithMany()
+                        .HasForeignKey("CropId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.Provider", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId", "ProviderKind")
+                        .HasPrincipalKey("Id", "Kind")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.StorageReservation", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.BayDay", null)
+                        .WithMany()
+                        .HasForeignKey("BayDayId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrderLineId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.StorageProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.TrackingSample", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.TrackingSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.TrackingSession", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.Trip", null)
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.Trip", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CoordinatorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("HarvestBridge.DAL.Model.Vehicle", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.TripReservation", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrderLineId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.Trip", null)
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HarvestBridge.DAL.Model.FareOffer", null)
+                        .WithMany()
+                        .HasForeignKey("FareOfferId", "TripId")
+                        .HasPrincipalKey("Id", "TripId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HarvestBridge.DAL.Model.Vehicle", b =>
+                {
+                    b.HasOne("HarvestBridge.DAL.Model.Provider", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId", "ProviderKind")
+                        .HasPrincipalKey("Id", "Kind")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
