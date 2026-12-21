@@ -104,7 +104,7 @@ SQL Server resource locks use `UPDLOCK, HOLDLOCK` within the shared serializable
 
 ## Migration and shared SQL Server handoff
 
-The new migration is [`20261219135205_LogisticsTracking.cs`](../DataAccess/Migrations/20261219135205_LogisticsTracking.cs), together with its generated designer and updated `HarvestBridgeDbContextModelSnapshot.cs`. It follows `20261219130342_Marketplace`. Existing applied migrations remain unchanged.
+The new migration is [`20261220223219_LogisticsTracking.cs`](../DataAccess/Migrations/20261220223219_LogisticsTracking.cs), together with its generated designer and updated `HarvestBridgeDbContextModelSnapshot.cs`. It follows `20261219130342_Marketplace`. Existing applied migrations remain unchanged.
 
 It adds 11 tables in `logistics` and 2 in `tracking`, with explicit references to `identity`, `market` and `sales`. Money uses `decimal(19,2)`, UTC instants `datetime2(3)`, service dates `date`, coordinates `decimal(9,6)`, and accuracy `decimal(10,2)`. Provider-kind checks and composite foreign keys prevent assigning transport resources to storage providers or the reverse.
 
