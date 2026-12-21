@@ -183,6 +183,14 @@ dotnet run --project Presentation/Api --launch-profile https -- provision-partic
 
 Import the collections in [`docs/postman`](docs/postman/). The [Sales guide](docs/postman/README.md) covers requests, quotes and orders. The [Logistics guide](docs/postman/Ahnaf-README.md) covers a full delivery from vehicle to receipt.
 
+## Recent implementation updates
+
+- Services use module-specific static mappers and named response DTOs.
+- Portal forms load active crop and grade options, with grades filtered by crop. Transport operators choose vehicles, drivers and storage profiles from provider-scoped options.
+- The [complete Postman collection](docs/postman/FarmerFriendly.postman_collection.json) covers all 80 controller routes. Run `python3 docs/postman/check_routes.py` to check route coverage.
+
+The latest local checks passed: `dotnet test` reported 255 passed and 9 opt-in tests skipped; `npm run build` succeeded.
+
 ## Database
 
 The database and table details will be added here.
