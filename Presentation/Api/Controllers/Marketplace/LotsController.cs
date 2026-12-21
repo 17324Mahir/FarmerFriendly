@@ -25,6 +25,11 @@ namespace HarvestBridge.Controllers
             _lots = lots;
         }
 
+        [HttpGet("crops")]
+        [AllowAnonymous]
+        public async Task<IActionResult> Crops(CancellationToken cancellationToken) =>
+            Ok(await _lots.ListActiveCropsAsync(cancellationToken));
+
         [HttpPost("lots")]
         [Authorize(Policy = ParticipantRoles.Farmer)]
         public async Task<IActionResult> Publish(

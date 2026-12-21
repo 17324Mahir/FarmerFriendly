@@ -1,4 +1,5 @@
 using HarvestBridge.BLL.DTOs.Logistics;
+using HarvestBridge.BLL.DTOs.Marketplace;
 using HarvestBridge.BLL.Mappers;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.DAL.Model;
@@ -28,6 +29,21 @@ public sealed partial class LogisticsCapacityService
 
         return new ProvidersPageResponse(
             providers.Select(LogisticsMapper.ToProvider).ToArray(), null);
+    }
+
+    public async Task<PageDto<DriverOptionResponse>> DriversAsync(
+        CurrentActor actor, long? providerId, string? cursor, CancellationToken ct)
+    {
+        await LogisticsAccess.ActiveAsync(data, actor, ct, ParticipantRoles.TransportOperator);
+
+        if (providerId.HasValue)
+            MarketplaceHttp.Positive(providerId.Value, "provider ID");
+
+        var after = MarketplaceHttp.ParseIdCursor(cursor);
+        var drivers = await data.ListDriversAsync(
+            Providers(actor, "Transport"), providerId, after, PageSize + 1, ct);
+
+        return Page(drivers.Select(LogisticsMapper.ToDriverOption).ToArray(), driver => driver.Id);
     }
 
     public async Task<object> VehiclesAsync(

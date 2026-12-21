@@ -21,6 +21,7 @@ public sealed record ManifestLine(long LineId, TripReservation Reservation, Quot
 public sealed record StoragePeriod(StorageReservation Stay, DateOnly LocalDate, StorageProfile Profile);
 public sealed record TripOwner(Trip Trip, int CooperativeId);
 public sealed record BayDayDetails(BayDay Day, StorageBay Bay, Provider Provider, StorageProfile Profile);
+public sealed record DriverReadModel(int Id, string DisplayName);
 
 // Published fleet, trips, fares and storage capacity.
 public sealed partial class LogisticsRepository
@@ -35,6 +36,28 @@ public sealed partial class LogisticsRepository
 
     public Task<long[]> ListProviderIdsAsync(ProviderScope scope, int take, CancellationToken ct) =>
         ProviderIds(scope).OrderBy(id => id).Take(take).ToArrayAsync(ct);
+
+    public Task<List<DriverReadModel>> ListDriversAsync(
+        ProviderScope scope, long? providerId, long afterId, int take, CancellationToken ct)
+    {
+        var providers = ProviderIds(scope);
+        var driverRoles = Db.Roles
+            .Where(role => role.Name == ParticipantRoles.Driver)
+            .Select(role => role.Id);
+
+        return Db.Users.AsNoTracking()
+            .Where(user => user.IsActive && user.CooperativeId == scope.CooperativeId &&
+                user.Id > afterId &&
+                Db.UserRoles.Any(membership =>
+                    membership.UserId == user.Id && driverRoles.Contains(membership.RoleId)) &&
+                Db.ProviderStaff.Any(staff =>
+                    staff.UserId == user.Id && providers.Contains(staff.ProviderId) &&
+                    (!providerId.HasValue || staff.ProviderId == providerId.Value)))
+            .OrderBy(user => user.Id)
+            .Take(take)
+            .Select(user => new DriverReadModel(user.Id, user.DisplayName))
+            .ToListAsync(ct);
+    }
 
     public Task<List<Vehicle>> ListVehiclesAsync(ProviderScope scope, long? providerId, long afterId, int take,
         CancellationToken ct)

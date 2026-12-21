@@ -1,5 +1,6 @@
 ﻿
 using HarvestBridge.BLL.DTOs.Logistics;
+using HarvestBridge.BLL.DTOs.Marketplace;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
 
@@ -8,6 +9,9 @@ namespace HarvestBridge.BLL.Services.Logistics;
 public interface ILogisticsCapacityService
 {
     Task<object> ProvidersAsync(CurrentActor actor, CancellationToken ct);
+
+    Task<PageDto<DriverOptionResponse>> DriversAsync(
+        CurrentActor actor, long? providerId, string? cursor, CancellationToken ct);
 
     Task<object> VehiclesAsync(
         CurrentActor actor, long? providerId, string? cursor, CancellationToken ct);

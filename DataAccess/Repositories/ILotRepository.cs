@@ -2,8 +2,14 @@ using HarvestBridge.DAL.Model;
 
 namespace HarvestBridge.DAL.Repositories
 {
+    public sealed record ActiveGradeReadModel(long GradeId, string Code);
+    public sealed record ActiveCropReadModel(long CropId, string Name, IReadOnlyList<ActiveGradeReadModel> Grades);
+
     public interface ILotRepository
     {
+        Task<List<ActiveCropReadModel>> ListActiveCropsWithGradesAsync(
+            CancellationToken cancellationToken = default);
+
         Task<Crop?> FindCropAsync(
             long cropId,
             CancellationToken cancellationToken = default);

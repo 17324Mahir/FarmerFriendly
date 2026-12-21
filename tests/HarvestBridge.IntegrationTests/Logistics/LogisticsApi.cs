@@ -183,6 +183,35 @@ internal sealed class LogisticsApi : AccountApi
 
     public int UserId(string label) => users[label];
 
+    public async Task<int[]> SeedDriversAsync(int count, long providerId = 1)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HarvestBridgeDbContext>();
+        var manager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var ids = new int[count];
+
+        for (var index = 0; index < count; index++)
+        {
+            var email = $"driver-option-{index}@logistics.example.test";
+            var user = new ApplicationUser
+            {
+                Email = email,
+                UserName = email,
+                DisplayName = $"Option Driver {index}",
+                CooperativeId = 1
+            };
+            var created = await manager.CreateAsync(user, Password);
+            Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(e => e.Description)));
+            var assigned = await manager.AddToRoleAsync(user, ParticipantRoles.Driver);
+            Assert.True(assigned.Succeeded, string.Join("; ", assigned.Errors.Select(e => e.Description)));
+            db.ProviderStaff.Add(new ProviderStaff { ProviderId = providerId, UserId = user.Id });
+            ids[index] = user.Id;
+        }
+
+        await db.SaveChangesAsync();
+        return ids;
+    }
+
     public Task<LogisticsBrowser> BrowserAsync(string? label = null) =>
         LogisticsBrowser.OpenAsync(this, label);
 

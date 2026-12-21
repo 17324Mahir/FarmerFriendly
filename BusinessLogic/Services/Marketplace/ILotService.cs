@@ -6,6 +6,9 @@ namespace HarvestBridge.BLL.Services.Marketplace
 {
     public interface ILotService
     {
+        Task<IReadOnlyList<CropOptionDto>> ListActiveCropsAsync(
+            CancellationToken cancellationToken = default);
+
         Task<CommandResponse> PublishAsync(
             PublishLotDto input,
             CurrentActor actor,

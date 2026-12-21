@@ -18,6 +18,32 @@ namespace HarvestBridge.DAL.Repositories
             _context = context;
         }
 
+        public async Task<List<ActiveCropReadModel>> ListActiveCropsWithGradesAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var crops = await _context.Crops
+                .AsNoTracking()
+                .Where(crop => crop.IsActive)
+                .OrderBy(crop => crop.Name)
+                .ThenBy(crop => crop.Id)
+                .ToArrayAsync(cancellationToken);
+            var cropIds = crops.Select(crop => crop.Id).ToArray();
+            var grades = await _context.Grades
+                .AsNoTracking()
+                .Where(grade => grade.IsActive && cropIds.Contains(grade.CropId))
+                .OrderBy(grade => grade.Code)
+                .ThenBy(grade => grade.Id)
+                .ToArrayAsync(cancellationToken);
+
+            return crops.Select(crop => new ActiveCropReadModel(
+                crop.Id,
+                crop.Name,
+                grades.Where(grade => grade.CropId == crop.Id)
+                    .Select(grade => new ActiveGradeReadModel(grade.Id, grade.Code))
+                    .ToArray()))
+                .ToList();
+        }
+
         public Task<Crop?> FindCropAsync(
             long cropId,
             CancellationToken cancellationToken = default)

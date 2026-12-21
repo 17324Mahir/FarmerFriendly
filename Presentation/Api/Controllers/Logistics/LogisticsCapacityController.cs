@@ -19,6 +19,11 @@ public sealed class LogisticsCapacityController(ILogisticsCapacityService servic
     public async Task<IActionResult> Providers(CancellationToken ct) =>
         Ok(await service.ProvidersAsync(Actor, ct));
 
+    [HttpGet("drivers")]
+    [Authorize(Policy = ParticipantRoles.TransportOperator)]
+    public async Task<IActionResult> Drivers([FromQuery] long? providerId, [FromQuery] string? cursor, CancellationToken ct) =>
+        Ok(await service.DriversAsync(Actor, providerId, cursor, ct));
+
     [HttpGet("vehicles")]
     public async Task<IActionResult> Vehicles([FromQuery] long? providerId, [FromQuery] string? cursor, CancellationToken ct) =>
         Ok(await service.VehiclesAsync(Actor, providerId, cursor, ct));

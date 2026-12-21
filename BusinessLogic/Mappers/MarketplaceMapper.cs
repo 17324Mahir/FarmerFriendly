@@ -1,10 +1,15 @@
 using HarvestBridge.BLL.DTOs.Marketplace;
 using HarvestBridge.DAL.Model;
+using HarvestBridge.DAL.Repositories;
 
 namespace HarvestBridge.BLL.Mappers;
 
 public static class MarketplaceMapper
 {
+    public static CropOptionDto ToCropOption(ActiveCropReadModel crop) =>
+        new(crop.CropId, crop.Name,
+            crop.Grades.Select(grade => new GradeOptionDto(grade.GradeId, grade.Code)).ToArray());
+
     public static LotSummaryDto ToLotSummary(Lot lot)
     {
         var grade = lot.Grade

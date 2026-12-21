@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { Action, Field, Id, Ledger, List, Panel, Read, Reload, Weight } from "../shared/Controls";
+import { Action, Field, Ledger, List, Panel, Read, Reload, Weight } from "../shared/Controls";
 import { grams, kg, required, text, useList, words } from "../shared/data";
+import { CropSelect } from "../shared/ReferenceSelects";
 
 type Provider = { providerId: string; name: string; kind: string };
 type Vehicle = {
@@ -148,7 +149,7 @@ export function Profiles() {
                 >
                     <div className="form-grid">
                         <ProviderChoice />
-                        <Id name="crop" label="Crop ID" />
+                        <CropSelect name="crop" />
                         <Field name="code" label="Profile code" maxLength={40} pattern="[A-Za-z0-9_\-]+" />
                         <label>
                             Handling method

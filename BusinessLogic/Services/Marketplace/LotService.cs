@@ -20,6 +20,13 @@ namespace HarvestBridge.BLL.Services.Marketplace
             _commands = commands;
         }
 
+        public async Task<IReadOnlyList<CropOptionDto>> ListActiveCropsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var crops = await _reads.ListActiveCropsWithGradesAsync(cancellationToken);
+            return crops.Select(MarketplaceMapper.ToCropOption).ToArray();
+        }
+
         public Task<CommandResponse> PublishAsync(
             PublishLotDto input,
             CurrentActor actor,

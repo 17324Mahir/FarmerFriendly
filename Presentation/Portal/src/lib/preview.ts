@@ -53,6 +53,7 @@ const trip = {
   deliverFromUtc: deliveryStartUtc,
   deliverToUtc: deliveryEndUtc,
   vehicleId: "1",
+  driverId: 6,
   maxGrossG: "1000000",
   maxCrates: 50,
   freeGrossG: "120000",
@@ -186,7 +187,12 @@ const participants = [
   { id: 3, displayName: "Sample Coordinator", email: "coordinator@example.test", role: "Coordinator", isActive: true },
   { id: 4, displayName: "Sample Carrier", email: "carrier@example.test", role: "TransportOperator", isActive: true },
   { id: 5, displayName: "Sample Storekeeper", email: "storage@example.test", role: "StorageOperator", isActive: true },
-  { id: 6, displayName: "Sample Driver", email: "driver@example.test", role: "Driver", isActive: false },
+  { id: 6, displayName: "Sample Driver", email: "driver@example.test", role: "Driver", isActive: true },
+];
+const cropOptions = [
+  { cropId: "1", cropName: "Tomatoes", grades: [{ gradeId: "2", gradeCode: "A" }] },
+  { cropId: "2", cropName: "Potatoes", grades: [{ gradeId: "3", gradeCode: "A" }] },
+  { cropId: "3", cropName: "Eggplants", grades: [{ gradeId: "4", gradeCode: "B" }] },
 ];
 
 const settledRequest = {
@@ -324,6 +330,7 @@ export function sample(path: string, role: ParticipantRole): unknown {
   };
   const buyer = role === "Buyer";
   if (p === "/admin/participants" && role === "Admin") return page(participants);
+  if (p === "/crops") return cropOptions;
   if (p === "/lots")
     return page(
       catalogueLots.filter(
@@ -367,6 +374,8 @@ export function sample(path: string, role: ParticipantRole): unknown {
     };
   if (p === "/vehicles")
     return page([{ vehicleId: trip.vehicleId, registration: "SAMPLE-TRUCK-1", ratedGrossG: "1000000", ratedCrates: 50 }]);
+  if (p === "/drivers" && role === "TransportOperator")
+    return page([{ id: trip.driverId, displayName: "Sample Driver" }]);
   if (p === "/storage-profiles")
     return page([
       { profileId: "1", providerId: "3", cropId: "1", profileCode: "TOMATO-VENT", revision: 1, factoryKind: "VentilatedCrates" },

@@ -94,6 +94,17 @@ function append<T>(old: Page<T>, next: Page<T>): Page<T> {
 export function useList<T>(path: string | null) {
   return useRead<Page<T>>(path, append<T>);
 }
+export function useAllPages<T>(path: string | null) {
+  const resource = useList<T>(path);
+  const cursor = resource.data?.nextCursor;
+  useEffect(() => {
+    if (cursor && !resource.loading && !resource.error) void resource.load(cursor);
+  }, [cursor, resource.loading, resource.error, resource.load]);
+  return {
+    ...resource,
+    loading: resource.loading || (!!cursor && !resource.error),
+  };
+}
 export const text = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 export function required(f: FormData, key: string) {
   const value = text(f, key);

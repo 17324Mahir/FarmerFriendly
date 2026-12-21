@@ -13,6 +13,56 @@ namespace HarvestBridge.IntegrationTests.Logistics;
 public sealed class LogisticsCapacityTests
 {
     [Fact]
+    public async Task Driver_dropdown_requires_transport_role_and_is_provider_scoped()
+    {
+        await using var api = new LogisticsApi();
+        await api.InitializeAsync();
+        using var anonymous = await api.BrowserAsync();
+        using var buyer = await api.BrowserAsync("buyer");
+        using var transport = await api.BrowserAsync("transport");
+        using var otherTransport = await api.BrowserAsync("other-transport");
+
+        await anonymous.SendAsync(HttpMethod.Get, "drivers", HttpStatusCode.Unauthorized);
+        await buyer.SendAsync(HttpMethod.Get, "drivers", HttpStatusCode.Forbidden);
+
+        var ownDrivers = await transport.SendAsync(HttpMethod.Get, "drivers", HttpStatusCode.OK);
+        Assert.Equal(new[] { api.UserId("driver") }, DriverIds(ownDrivers));
+        var driver = Assert.Single(ownDrivers.Body.GetProperty("items").EnumerateArray());
+        Assert.Equal(2, driver.EnumerateObject().Count());
+        Assert.Equal(api.UserId("driver"), driver.GetProperty("id").GetInt32());
+        Assert.Equal("driver", driver.GetProperty("displayName").GetString());
+        Assert.Null(ownDrivers.Body.GetProperty("nextCursor").GetString());
+
+        var otherProviderDrivers = await otherTransport.SendAsync(
+            HttpMethod.Get, "drivers", HttpStatusCode.OK);
+        Assert.Equal(new[] { api.UserId("other-driver") }, DriverIds(otherProviderDrivers));
+        Assert.DoesNotContain(api.UserId("other-driver"), DriverIds(ownDrivers));
+    }
+
+    [Fact]
+    public async Task Driver_dropdown_paginates_beyond_fifty_results()
+    {
+        await using var api = new LogisticsApi();
+        await api.InitializeAsync();
+        await api.SeedDriversAsync(50);
+        using var transport = await api.BrowserAsync("transport");
+
+        var first = await transport.SendAsync(HttpMethod.Get, "drivers", HttpStatusCode.OK);
+        Assert.Equal(50, first.Body.GetProperty("items").GetArrayLength());
+        var cursor = first.Body.GetProperty("nextCursor").GetString();
+        Assert.False(string.IsNullOrEmpty(cursor));
+
+        var second = await transport.SendAsync(
+            HttpMethod.Get, "drivers?cursor=" + Uri.EscapeDataString(cursor!), HttpStatusCode.OK);
+        Assert.Single(second.Body.GetProperty("items").EnumerateArray());
+        Assert.Null(second.Body.GetProperty("nextCursor").GetString());
+        Assert.Equal(
+            51,
+            first.Body.GetProperty("items").GetArrayLength() +
+            second.Body.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Catalogs_and_writes_follow_current_provider_membership_and_participant_role()
     {
         await using var api = new LogisticsApi();
@@ -432,6 +482,10 @@ public sealed class LogisticsCapacityTests
 
     private static long[] Ids(LogisticsReply reply, string field) =>
         reply.Body.GetProperty("items").EnumerateArray().Select(item => Id(item, field)).ToArray();
+
+    private static int[] DriverIds(LogisticsReply reply) =>
+        reply.Body.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetInt32()).ToArray();
 
     private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static string DayPath(long bayId, DateOnly date) => $"storage-bays/{bayId}/days/{Date(date)}";

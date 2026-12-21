@@ -1,5 +1,6 @@
 using HarvestBridge.BLL.DTOs.Logistics;
 using HarvestBridge.DAL.Model;
+using HarvestBridge.DAL.Repositories;
 
 namespace HarvestBridge.BLL.Mappers;
 
@@ -7,6 +8,9 @@ public static class LogisticsMapper
 {
     public static ProviderSummaryResponse ToProvider(Provider provider) =>
         new(provider.Id, provider.Name, provider.Kind);
+
+    public static DriverOptionResponse ToDriverOption(DriverReadModel driver) =>
+        new(driver.Id, driver.DisplayName);
 
     public static VehicleResponse ToVehicle(Vehicle vehicle) =>
         new(vehicle.Id, vehicle.ProviderId, vehicle.Registration, vehicle.RatedGrossG, vehicle.RatedCrates);

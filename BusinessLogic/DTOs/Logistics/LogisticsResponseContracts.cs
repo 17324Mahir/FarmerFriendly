@@ -2,6 +2,7 @@ namespace HarvestBridge.BLL.DTOs.Logistics;
 
 public sealed record ProviderSummaryResponse(long ProviderId, string Name, string Kind);
 public sealed record ProvidersPageResponse(IReadOnlyList<ProviderSummaryResponse> Items, string? NextCursor);
+public sealed record DriverOptionResponse(int Id, string DisplayName);
 public sealed record VehicleResponse(long VehicleId, long ProviderId, string Registration,
     long RatedGrossG, int RatedCrates);
 public sealed record VehicleCreatedResponse(long VehicleId, long ProviderId, string Registration,

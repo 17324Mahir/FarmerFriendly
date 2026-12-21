@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { type Session } from "@/lib/api";
-import { Action, Amount, Field, Id, Ledger, List, Panel, Read, Reload, Weight } from "../shared/Controls";
+import { Action, Amount, Field, Ledger, List, Panel, Read, Reload, Weight } from "../shared/Controls";
+import { CropGradeFields } from "../shared/ReferenceSelects";
 import {
   dateTime,
   decimal,
@@ -53,14 +54,6 @@ type RequestRow = RequestSummary & {
   storageUntil?: string | null;
   lotIds?: string[];
 };
-function cropFields(row?: Partial<Crop>) {
-  return (
-    <>
-      <Id name="crop" label="Crop ID" defaultValue={row?.cropId} />
-      <Id name="grade" label="Grade ID" defaultValue={row?.gradeId} />
-    </>
-  );
-}
 function cropData(f: FormData) {
   return {
     cropId: positiveId(text(f, "crop"), "the crop ID"),
@@ -91,6 +84,8 @@ function WindowFields({ pickup, start, end }: { pickup?: boolean; start?: string
 }
 function LotForm({ lot, done }: { lot?: Lot; done: () => void }) {
   const [term, setTerm] = useState(lot?.paymentTerm || "CashOnDelivery");
+  const [cropId, setCropId] = useState(lot?.cropId ?? "");
+  const [gradeId, setGradeId] = useState(lot?.gradeId ?? "");
   return (
     <Action
       label={lot ? "Save changes" : "Publish lot"}
@@ -121,7 +116,14 @@ function LotForm({ lot, done }: { lot?: Lot; done: () => void }) {
       done={done}
     >
       <div className="form-grid">
-        {cropFields(lot)}
+        <CropGradeFields
+          cropId={cropId}
+          gradeId={gradeId}
+          onCropChange={setCropId}
+          onGradeChange={setGradeId}
+          cropName={lot?.cropName}
+          gradeCode={lot?.gradeCode}
+        />
         <Weight
           name="quantity"
           label="Unallocated stock"
@@ -164,6 +166,9 @@ function LotForm({ lot, done }: { lot?: Lot; done: () => void }) {
 }
 function RequestForm({ lot, order, done }: { lot?: Lot; order?: RequestRow; done: () => void }) {
   const [store, setStore] = useState(!!order?.storageFrom);
+  const current = order ?? lot;
+  const [cropId, setCropId] = useState(current?.cropId ?? "");
+  const [gradeId, setGradeId] = useState(current?.gradeId ?? "");
   return (
     <Action
       label={order ? "Update request" : "Send request"}
@@ -195,7 +200,14 @@ function RequestForm({ lot, order, done }: { lot?: Lot; order?: RequestRow; done
     >
       <p className="muted">Stock stays available until the coordinator confirms a plan.</p>
       <div className="form-grid">
-        {cropFields(order ?? lot)}
+        <CropGradeFields
+          cropId={cropId}
+          gradeId={gradeId}
+          onCropChange={setCropId}
+          onGradeChange={setGradeId}
+          cropName={current?.cropName}
+          gradeCode={current?.gradeCode}
+        />
         <Weight
           name="quantity"
           label="Requested weight"
@@ -244,6 +256,8 @@ function useEditor<T>() {
 }
 export function Market({ own, user, signIn }: { own: boolean; user: Session["user"]; signIn: () => void }) {
   const [filter, setFilter] = useState("");
+  const [filterCrop, setFilterCrop] = useState("");
+  const [filterGrade, setFilterGrade] = useState("");
   const list = useList<Lot>(own ? "/farmers/" + user!.id + "/lots" : "/lots" + filter);
   const { editing, open, finish, notice } = useEditor<Lot>();
   const [searchError, setSearchError] = useState("");
@@ -321,6 +335,8 @@ export function Market({ own, user, signIn }: { own: boolean; user: Session["use
           className="tools"
           onReset={() => {
             setFilter("");
+            setFilterCrop("");
+            setFilterGrade("");
             setSearchError("");
           }}
           onSubmit={(e) => {
@@ -344,8 +360,13 @@ export function Market({ own, user, signIn }: { own: boolean; user: Session["use
             }
           }}
         >
-          <Id label="Crop ID" name="crop" required={false} />
-          <Id label="Grade ID" name="grade" required={false} />
+          <CropGradeFields
+            cropId={filterCrop}
+            gradeId={filterGrade}
+            onCropChange={setFilterCrop}
+            onGradeChange={setFilterGrade}
+            required={false}
+          />
           <Field type="datetime-local" name="start" label="Pickup from (Dhaka)" required={false} />
           <Field type="datetime-local" name="end" label="Pickup until (Dhaka)" required={false} />
           <button type="submit" className="primary">

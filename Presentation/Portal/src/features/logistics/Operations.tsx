@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { Action, Amount, Field, Id, Ledger, List, Panel, Reload, Weight } from "../shared/Controls";
+import { Action, Amount, Field, Ledger, List, Panel, Reload, Weight } from "../shared/Controls";
 import {
     dateTime,
     decimal,
@@ -19,6 +19,7 @@ import {
 } from "../shared/data";
 import { Status } from "../workspace/Records";
 import { Position } from "./Tracking";
+import { DriverSelect, StorageProfileSelect, VehicleSelect } from "../shared/ReferenceSelects";
 
 type Trip = {
     tripId: string;
@@ -122,16 +123,8 @@ function TripForm({ trip: t, done }: { trip?: Trip; done: () => void }) {
         >
             <p className="muted">Use Dhaka time for both windows.</p>
             <div className="form-grid">
-                <Id name="vehicle" label="Vehicle ID" defaultValue={t?.vehicleId} />
-                <Field
-                    name="driver"
-                    label="Driver ID (optional)"
-                    defaultValue={t?.driverId}
-                    type="number"
-                    min={1}
-                    max={2147483647}
-                    required={false}
-                />
+                <VehicleSelect value={t?.vehicleId} />
+                <DriverSelect label="Driver (optional)" required={false} value={t?.driverId} />
                 <Field label="Destination" name="destination" maxLength={240} defaultValue={t?.destination} />
                 <Amount label="Fare budget" name="fare" defaultValue={t?.fareBudgetBdt} />
                 <Field
@@ -421,14 +414,7 @@ function TripDetails({
                                 })}
                                 done={() => done("Driver reassigned. The new driver can choose to share their location.")}
                             >
-                                <Field
-                                    label="New driver ID"
-                                    name="driver"
-                                    type="number"
-                                    min={1}
-                                    max={2147483647}
-                                    defaultValue={t.driverId}
-                                />
+                                <DriverSelect label="New driver" required value={t.driverId} />
                             </Action>
                         </details>
                     )}
@@ -587,7 +573,7 @@ function BayDay({ bay, onSave }: { bay: Bay; onSave: () => void }) {
                     onChange={(e) => setDate(e.target.value)}
                 />
                 <div key={date} className="form-grid">
-                    <Id label="Handling profile ID" name="profile" defaultValue={day?.profileId} />
+                    <StorageProfileSelect name="profile" value={day?.profileId} />
                     <Limits item={day} />
                 </div>
             </Action>
@@ -596,6 +582,7 @@ function BayDay({ bay, onSave }: { bay: Bay; onSave: () => void }) {
 }
 export function Storage({ coordinator }: { coordinator: boolean }) {
     const [filter, setFilter] = useState(""),
+        [profileFilter, setProfileFilter] = useState(""),
         [create, setCreate] = useState(false),
         [notice, setNotice] = useState("");
     const list = useList<Bay>("/storage-bays" + filter);
@@ -647,6 +634,7 @@ export function Storage({ coordinator }: { coordinator: boolean }) {
                     className="tools"
                     onReset={() => {
                         setFilter("");
+                        setProfileFilter("");
                         setNotice("");
                     }}
                     onSubmit={(e) => {
@@ -673,7 +661,13 @@ export function Storage({ coordinator }: { coordinator: boolean }) {
                 >
                     <Field type="date" label="Arrival" name="from" required={false} />
                     <Field type="date" label="Checkout" name="until" required={false} />
-                    <Id name="profile" label="Profile ID" required={false} />
+                    <StorageProfileSelect
+                        name="profile"
+                        label="Handling profile"
+                        value={profileFilter}
+                        onChange={setProfileFilter}
+                        required={false}
+                    />
                     <Weight name="weight" label="Gross load" required={false} />
                     <Field type="number" min={1} label="Crates" name="crates" required={false} />
                     <button className="primary">Search</button>

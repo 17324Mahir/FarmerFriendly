@@ -23,6 +23,57 @@ namespace HarvestBridge.IntegrationTests.Marketplace
         }
 
         [Fact]
+        public async Task Public_crop_catalogue_includes_only_active_crops_and_grades()
+        {
+            await _api.InspectAsync(async db =>
+            {
+                db.Crops.Add(new Crop
+                {
+                    Id = 3,
+                    Name = "Inactive crop",
+                    IsActive = false
+                });
+                db.Grades.AddRange(
+                    new Grade
+                    {
+                        Id = 3,
+                        CropId = MarketplaceApi.CropId,
+                        Code = "B",
+                        IsActive = false
+                    },
+                    new Grade
+                    {
+                        Id = 4,
+                        CropId = 3,
+                        Code = "A",
+                        IsActive = true
+                    });
+                await db.SaveChangesAsync();
+                return true;
+            });
+
+            using var visitor = await _api.BrowserAsync();
+            using var response = await visitor.GetAsync("/api/v1/crops");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var crops = (await Body(response)).EnumerateArray().ToArray();
+            Assert.DoesNotContain(crops, crop => long.Parse(
+                crop.GetProperty("cropId").GetString()!, CultureInfo.InvariantCulture) == 3);
+
+            var tomatoes = Assert.Single(
+                crops,
+                crop => long.Parse(
+                    crop.GetProperty("cropId").GetString()!, CultureInfo.InvariantCulture) ==
+                    MarketplaceApi.CropId);
+            var grades = tomatoes.GetProperty("grades").EnumerateArray().ToArray();
+            Assert.Single(grades);
+            Assert.Equal(
+                MarketplaceApi.GradeId,
+                long.Parse(grades[0].GetProperty("gradeId").GetString()!, CultureInfo.InvariantCulture));
+            Assert.Equal("A", grades[0].GetProperty("gradeCode").GetString());
+        }
+
+        [Fact]
         public async Task Publication_replays_once_and_public_responses_exclude_owner_details()
         {
             using var farmer = await _api.BrowserAsync("farmer");
