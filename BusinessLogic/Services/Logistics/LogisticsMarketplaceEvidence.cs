@@ -1,35 +1,19 @@
-﻿using HarvestBridge.BLL.Services.Marketplace;
+using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales;
-using HarvestBridge.DAL.Model;
-using Microsoft.EntityFrameworkCore;
+using HarvestBridge.DAL.Repositories;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
-public sealed class LogisticsMarketplaceEvidence : IMarketplaceCustodyEvidence
+public sealed class LogisticsMarketplaceEvidence(LogisticsRepository repository) : IMarketplaceCustodyEvidence
 {
     public async Task<MarketplaceCustodyFacts?> ReadAsync(
         SalesScope scope, long orderLineId, CancellationToken ct)
     {
-        var source = await (
-            from line in scope.Db.Set<OrderLine>().AsNoTracking()
-            join order in scope.Db.Set<SalesOrder>() on line.OrderId equals order.Id
-            join quote in scope.Db.Set<QuoteLine>() on line.QuoteLineId equals quote.Id
-            where line.Id == orderLineId
-            select new
-            {
-                order.PlanId,
-                OrderId = order.Id,
-                quote.LotId,
-                quote.NetG
-            })
-            .SingleOrDefaultAsync(ct);
-
+        repository.RequireContext(scope.Db);
+        var source = await repository.FindCustodySourceAsync(orderLineId, ct);
         if (source is null) return null;
 
-        var kinds = await scope.Db.HandlingEvents.AsNoTracking()
-            .Where(e => e.OrderLineId == orderLineId)
-            .Select(e => e.Kind)
-            .ToArrayAsync(ct);
+        var kinds = await repository.ListEventKindsAsync(orderLineId, ct);
 
         if (!kinds.Contains("Collected") &&
             !kinds.Contains("Returned") &&

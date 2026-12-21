@@ -1,12 +1,10 @@
-﻿
 using HarvestBridge.BLL.DTOs.Logistics;
 using HarvestBridge.BLL.DTOs.Marketplace;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales;
-using HarvestBridge.DAL.EF;
+
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HarvestBridge.BLL.Services.Logistics;
@@ -15,18 +13,18 @@ public sealed partial class LogisticsCapacityService : ILogisticsCapacityService
 {
     private const int PageSize = 50;
 
-    private readonly HarvestBridgeDbContext db;
+    private readonly LogisticsRepository data;
     private readonly ICommandRunner commands;
     private readonly ITripCoordinatorAssignment assignment;
     private readonly TimeProvider clock;
 
     public LogisticsCapacityService(
-        HarvestBridgeDbContext db,
+        LogisticsRepository data,
         ICommandRunner commands,
         ITripCoordinatorAssignment assignment,
         TimeProvider clock)
     {
-        this.db = db;
+        this.data = data;
         this.commands = commands;
         this.assignment = assignment;
         this.clock = clock;
@@ -98,29 +96,13 @@ public sealed partial class LogisticsCapacityService : ILogisticsCapacityService
         day.MaxCrates - day.UsedCrates,
         MarketplaceHttp.Tag(day.Version));
 
-    private static IQueryable<long> ProviderIds(
-        HarvestBridgeDbContext context,
-        CurrentActor actor,
-        string kind)
-    {
-        var query = context.Providers.Where(p =>
-            p.CooperativeId == actor.CooperativeId &&
-            p.Kind == kind &&
-            p.IsActive);
-
-        if (actor.Role != ParticipantRoles.Coordinator)
-        {
-            query = query.Where(p =>
-                context.ProviderStaff.Any(s =>
-                    s.ProviderId == p.Id &&
-                    s.UserId == actor.UserId));
-        }
-
-        return query.Select(p => p.Id);
-    }
+    // Coordinators see the cooperative's providers. Operators see only those they work for.
+    private static ProviderScope Providers(CurrentActor actor, string kind) =>
+        new(actor.CooperativeId, kind,
+            actor.Role == ParticipantRoles.Coordinator ? null : actor.UserId);
 
     private static async Task<long> StorageProviderAsync(
-        HarvestBridgeDbContext context,
+        LogisticsRepository data,
         CurrentActor actor,
         long? requested,
         CancellationToken ct)
@@ -130,17 +112,15 @@ public sealed partial class LogisticsCapacityService : ILogisticsCapacityService
             MarketplaceHttp.Positive(requested.Value, "provider ID");
 
             await LogisticsAccess.ProviderAsync(
-                context, requested.Value, actor, "Storage", ct);
+                data, requested.Value, actor, "Storage", ct);
 
             return requested.Value;
         }
 
         await LogisticsAccess.ActiveAsync(
-            context, actor, ct, ParticipantRoles.StorageOperator);
+            data, actor, ct, ParticipantRoles.StorageOperator);
 
-        var ids = await ProviderIds(context, actor, "Storage")
-            .Take(2)
-            .ToArrayAsync(ct);
+        var ids = await data.ListProviderIdsAsync(Providers(actor, "Storage"), 2, ct);
 
         if (ids.Length != 1)
             throw CapacityRules.Invalid(

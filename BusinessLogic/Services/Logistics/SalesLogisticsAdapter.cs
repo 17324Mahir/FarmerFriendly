@@ -1,19 +1,15 @@
-﻿using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Planning;
-using Microsoft.EntityFrameworkCore;
+using HarvestBridge.DAL.Repositories;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
-public sealed class SalesLogisticsAdapter : ISalesLogistics
+public sealed class SalesLogisticsAdapter(LogisticsRepository repository) : ISalesLogistics
 {
     public async Task<TripFacts?> TripAsync(SalesScope scope, long id, CancellationToken ct)
     {
-        var row = await (from trip in scope.Db.Trips.AsNoTracking()
-                         join vehicle in scope.Db.Vehicles on trip.VehicleId equals vehicle.Id
-                         join provider in scope.Db.Providers on vehicle.ProviderId equals provider.Id
-                         where trip.Id == id && provider.Kind == "Transport" && provider.IsActive
-                         select new { Trip = trip, provider.CooperativeId }).SingleOrDefaultAsync(ct);
-
+        repository.RequireContext(scope.Db);
+        var row = await repository.FindActiveTransportTripAsync(id, ct);
         if (row is null) return null;
 
         var t = row.Trip;
@@ -28,10 +24,8 @@ public sealed class SalesLogisticsAdapter : ISalesLogistics
     public async Task<FareFacts?> LatestFareAsync(
         SalesScope scope, long planId, long tripId, CancellationToken ct)
     {
-        var offer = await scope.Db.FareOffers.AsNoTracking()
-            .Where(f => f.PlanId == planId && f.TripId == tripId)
-            .OrderByDescending(f => f.Revision)
-            .FirstOrDefaultAsync(ct);
+        repository.RequireContext(scope.Db);
+        var offer = await repository.FindLatestFareAsync(planId, tripId, ct);
 
         return offer is null
             ? null
@@ -41,20 +35,8 @@ public sealed class SalesLogisticsAdapter : ISalesLogistics
     public async Task<BayDayFacts?> BayDayAsync(
         SalesScope scope, long id, LotFacts lot, CancellationToken ct)
     {
-        var row = await (from day in scope.Db.BayDays.AsNoTracking()
-                         join bay in scope.Db.StorageBays on day.BayId equals bay.Id
-                         join provider in scope.Db.Providers on bay.ProviderId equals provider.Id
-                         join profile in scope.Db.StorageProfiles on day.ProfileId equals profile.Id
-                         where day.Id == id
-                         select new
-                         {
-                             Day = day,
-                             Bay = bay,
-                             Provider = provider,
-                             Profile = profile
-                         })
-            .SingleOrDefaultAsync(ct);
-
+        repository.RequireContext(scope.Db);
+        var row = await repository.FindBayDayDetailsAsync(id, ct);
         if (row is null) return null;
 
         var eligible =

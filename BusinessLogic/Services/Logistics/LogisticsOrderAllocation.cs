@@ -1,9 +1,8 @@
-﻿using HarvestBridge.BLL.Services.Sales;
+using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Contracts;
 using HarvestBridge.BLL.Services.Sales.Orders;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
@@ -14,12 +13,11 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
     {
         repository.RequireScope(scope.Db);
         _ = await repository.LockTripAsync(tripId, ct) ?? throw LogisticsOperations.Missing();
-        var offer = await scope.Db.FareOffers.AsNoTracking().SingleOrDefaultAsync(f => f.Id == fareOfferId, ct);
+        var offer = await repository.FindFareAsync(fareOfferId, ct);
         if (offer is null || offer.TripId != tripId)
             throw LogisticsOperations.Conflict("fare_superseded", "The approved fare does not belong to this trip.");
-        var latest = await scope.Db.FareOffers.Where(f => f.PlanId == offer.PlanId && f.TripId == tripId)
-            .OrderByDescending(f => f.Revision).Select(f => f.Id).FirstAsync(ct);
-        if (latest != fareOfferId)
+        var latest = await repository.FindLatestFareAsync(offer.PlanId, tripId, ct);
+        if (latest?.Id != fareOfferId)
             throw LogisticsOperations.Conflict("fare_superseded", "Issue and accept a new quote round using the latest approved fare.");
         await LogisticsOperations.LockDaysAsync(repository, bayDayIds, ct);
     }
@@ -30,7 +28,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
         repository.RequireScope(scope.Db);
         try
         {
-            await ReserveCoreAsync(scope, planId, tripId, fareOfferId, orders, ct);
+            await ReserveCoreAsync(planId, tripId, fareOfferId, orders, ct);
         }
         catch (OverflowException)
         {
@@ -38,11 +36,10 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
         }
     }
 
-    private async Task ReserveCoreAsync(SalesScope scope, long planId, long tripId, long fareOfferId,
+    private async Task ReserveCoreAsync(long planId, long tripId, long fareOfferId,
         IReadOnlyList<BookedOrder> orders, CancellationToken ct)
     {
-        var db = scope.Db;
-        var plan = await db.Set<SalesPlan>().SingleOrDefaultAsync(p => p.Id == planId, ct)
+        var plan = await repository.FindPlanAsync(planId, ct)
             ?? throw LogisticsOperations.Missing();
         var trip = await repository.LockTripAsync(tripId, ct) ?? throw LogisticsOperations.Missing();
 
@@ -50,24 +47,17 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
             trip.CoordinatorId != plan.CoordinatorId)
             throw LogisticsOperations.Conflict("trip_unavailable", "The accepted plan cannot book this trip.");
 
-        var provider = await (from vehicle in db.Vehicles
-                              join owner in db.Providers on vehicle.ProviderId equals owner.Id
-                              where vehicle.Id == trip.VehicleId
-                              select owner).SingleAsync(ct);
+        var provider = await repository.GetVehicleProviderAsync(trip.VehicleId, ct);
 
         if (!provider.IsActive || provider.Kind != "Transport" || provider.CooperativeId != plan.CooperativeId)
             throw LogisticsOperations.Conflict("trip_unavailable", "The trip provider is unavailable.");
 
-        var offer = await db.FareOffers.Where(f => f.PlanId == planId && f.TripId == tripId)
-            .OrderByDescending(f => f.Revision).FirstOrDefaultAsync(ct);
+        var offer = await repository.FindLatestFareAsync(planId, tripId, ct);
 
         if (offer is null || offer.Id != fareOfferId)
             throw LogisticsOperations.Conflict("fare_superseded", "The approved fare has changed.");
 
-        var persisted = await db.Set<SalesOrder>().Where(o => o.PlanId == planId)
-            .Include(o => o.Lines).ThenInclude(l => l.QuoteLine).ThenInclude(l => l.StorageDays)
-            .Include(o => o.QuoteVersion).ThenInclude(q => q.Acceptance)
-            .ToListAsync(ct);
+        var persisted = await repository.ListPlanOrdersAsync(planId, ct);
 
         if (orders.Count == 0 || orders.Select(o => o.OrderId).Distinct().Count() != orders.Count ||
             !persisted.Select(o => o.Id).Order().SequenceEqual(orders.Select(o => o.OrderId).Order()))
@@ -88,7 +78,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
                 quote.DeliverFromUtc != trip.DeliverFromUtc || quote.DeliverToUtc != trip.DeliverToUtc)
                 throw LogisticsOperations.Conflict("quote_superseded", "The booking must match the currently accepted trip and fare.");
 
-            var request = await db.Requests.AsNoTracking().SingleAsync(r => r.Id == order.RequestId, ct);
+            var request = await repository.GetRequestAsync(order.RequestId, ct);
 
             if (request.CooperativeId != plan.CooperativeId || request.Revision != quote.RequestRevision ||
                 request.AssignedCoordinatorId != plan.CoordinatorId || request.Status != "Open")
@@ -129,8 +119,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
         var lineIds = bookedLines.Select(l => l.Line.Id).ToArray();
 
         if (lineIds.Distinct().Count() != lineIds.Length ||
-            await db.TripReservations.AnyAsync(r => lineIds.Contains(r.OrderLineId), ct) ||
-            await db.StorageReservations.AnyAsync(r => lineIds.Contains(r.OrderLineId), ct))
+            await repository.HasReservationsAsync(lineIds, ct))
             throw LogisticsOperations.Conflict("already_booked", "A source line already has a logistics reservation.");
 
         var gross = bookedLines.Sum(l => l.Booked.GrossG);
@@ -156,10 +145,9 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
             foreach (var accepted in frozen.StorageDays)
             {
                 var day = days[accepted.BayDayId];
-                var bay = await db.StorageBays.SingleAsync(b => b.Id == day.BayId, ct);
-                var owner = await db.Providers.SingleAsync(p => p.Id == bay.ProviderId, ct);
-                var profile = await db.StorageProfiles.SingleAsync(p => p.Id == day.ProfileId, ct);
-
+                var published = await repository.FindBayDayDetailsAsync(day.Id, ct)
+                    ?? throw LogisticsOperations.Conflict("storage_capacity", "A required storage day is unavailable.");
+                var (bay, owner, profile) = (published.Bay, published.Provider, published.Profile);
                 if (!bay.IsActive || !owner.IsActive || owner.Kind != "Storage" ||
                     owner.CooperativeId != plan.CooperativeId || profile.ProviderId != bay.ProviderId ||
                     day.BayId != accepted.BayId || day.LocalDate != accepted.Date ||
@@ -195,7 +183,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
         {
             var source = pair.Booked;
 
-            db.TripReservations.Add(new TripReservation
+            repository.Add(new TripReservation
             {
                 TripId = tripId,
                 OrderLineId = source.OrderLineId,
@@ -206,7 +194,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
             });
 
             foreach (var day in pair.Line.QuoteLine.StorageDays)
-                db.StorageReservations.Add(new StorageReservation
+                repository.Add(new StorageReservation
                 {
                     OrderLineId = source.OrderLineId,
                     BayDayId = day.BayDayId,
@@ -216,7 +204,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
                 });
         }
 
-        await db.SaveChangesAsync(ct);
+        await repository.SaveChangesAsync(ct);
     }
 
     private static void ValidateStay(BuyerRequest request, QuoteLine line)
@@ -246,20 +234,17 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
     {
         repository.RequireScope(scope.Db);
 
-        var db = scope.Db;
-        var expected = await LogisticsOperations.PlanLineIdsAsync(db, planId, ct);
+        var expected = await repository.ListPlanLineIdsAsync(planId, ct);
 
         if (lineIds.Count == 0 || lineIds.Distinct().Count() != lineIds.Count || lineIds.Except(expected).Any())
             throw LogisticsOperations.Conflict("invalid_release", "Every release line must belong to the locked plan.");
 
-        var plan = await db.Set<SalesPlan>().SingleAsync(p => p.Id == planId, ct);
+        var plan = await repository.FindPlanAsync(planId, ct) ?? throw LogisticsOperations.Missing();
         var trip = await repository.LockTripAsync(plan.TripId, ct) ?? throw LogisticsOperations.Missing();
 
-        var rows = await db.TripReservations.Where(r => lineIds.Contains(r.OrderLineId))
-            .OrderBy(r => r.OrderLineId).ToListAsync(ct);
+        var rows = await repository.ListLineTripReservationsAsync(lineIds, ct);
 
-        var storage = await db.StorageReservations.Where(r => lineIds.Contains(r.OrderLineId))
-            .ToListAsync(ct);
+        var storage = await repository.ListLineStorageAsync(lineIds, ct);
 
         var days = await LogisticsOperations.LockDaysAsync(repository, storage.Select(r => r.BayDayId), ct);
 
@@ -267,8 +252,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
             throw LogisticsOperations.Conflict("invalid_release", "Reservation evidence is incomplete.");
 
         if (rows.Any(r => r.State is "Dispatched" or "Received") ||
-            await db.HandlingEvents.AnyAsync(e => lineIds.Contains(e.OrderLineId) &&
-                (e.Kind == "Dispatched" || e.Kind == "Received"), ct))
+            await repository.HasDispatchEvidenceAsync(lineIds, ct))
             throw LogisticsOperations.Conflict("already_dispatched", "A dispatched line requires the coordinator's resolution workflow.");
 
         var newly = new List<long>();
@@ -331,7 +315,7 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
         trip.UsedCrates -= tripCrates;
         trip.CommittedFareBdt -= freight;
 
-        await db.SaveChangesAsync(ct);
+        await repository.SaveChangesAsync(ct);
 
         return new TransportRelease(
             newly, outstanding, closed, tripGrams, tripCrates, freight, dayGrams, dayCrates);
@@ -340,22 +324,11 @@ public sealed class LogisticsOrderAllocation(LogisticsRepository repository) : I
     public async Task<ShipmentProgress> ShipmentProgressAsync(
         SalesScope scope, long orderId, CancellationToken ct)
     {
-        var lines = await scope.Db.Set<OrderLine>()
-            .Where(l => l.OrderId == orderId)
-            .Select(l => l.Id)
-            .ToArrayAsync(ct);
-
-        var events = await scope.Db.HandlingEvents.AsNoTracking()
-            .Where(e => lines.Contains(e.OrderLineId))
-            .OrderBy(e => e.AtUtc).ThenBy(e => e.Id)
-            .Select(e => new OrderMilestone(e.OrderLineId, e.Kind, e.AtUtc))
-            .ToArrayAsync(ct);
-
-        var physical =
-            await scope.Db.TripReservations.AnyAsync(r => lines.Contains(r.OrderLineId) &&
-                (r.State == "Collected" || r.State == "Dispatched"), ct) ||
-            await scope.Db.StorageReservations.AnyAsync(r => lines.Contains(r.OrderLineId) &&
-                r.State == "Occupied", ct);
+        repository.RequireContext(scope.Db);
+        var lines = await repository.ListOrderLineIdsAsync(orderId, ct);
+        var events = (await repository.ListEventsAsync(lines, ct))
+            .Select(e => new OrderMilestone(e.OrderLineId, e.Kind, e.AtUtc)).ToArray();
+        var physical = await repository.HasPhysicalCustodyAsync(lines, ct);
 
         return new ShipmentProgress(orderId, events, physical);
     }

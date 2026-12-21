@@ -1,8 +1,7 @@
-﻿
 using HarvestBridge.BLL.Services.Identity.Provisioning;
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
-using Microsoft.EntityFrameworkCore;
+using HarvestBridge.DAL.Repositories;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
@@ -16,7 +15,8 @@ public sealed class ProviderStaffProvisioning : IProviderStaffProvisioning
         string role,
         CancellationToken ct)
     {
-        if (db.Database.CurrentTransaction is null)
+        var data = new LogisticsRepository(db);
+        if (!data.HasActiveTransaction)
             throw new InvalidOperationException(
                 "Provider membership requires the provisioning transaction.");
 
@@ -28,8 +28,7 @@ public sealed class ProviderStaffProvisioning : IProviderStaffProvisioning
                 "Only operators and drivers can receive provider membership.")
         };
 
-        var provider = await db.Providers.AsNoTracking()
-            .SingleOrDefaultAsync(p => p.Id == providerId, ct);
+        var provider = await data.FindProviderAsync(providerId, ct);
 
         if (provider is null ||
             !provider.IsActive ||
@@ -40,34 +39,13 @@ public sealed class ProviderStaffProvisioning : IProviderStaffProvisioning
                 "Choose an active provider of the correct kind in the participant's cooperative.");
         }
 
-        var eligible = await (
-            from user in db.Users
-            join membership in db.UserRoles on user.Id equals membership.UserId
-            join identityRole in db.Roles on membership.RoleId equals identityRole.Id
-            where user.Id == userId &&
-                  user.IsActive &&
-                  user.CooperativeId == cooperativeId &&
-                  identityRole.Name == role
-            select user.Id
-        ).AnyAsync(ct);
+        var eligible = await data.HasActiveRoleAsync(userId, cooperativeId, role, ct);
 
         if (!eligible)
             throw new ProvisioningException(
                 "Provider membership requires the participant's current verified role and cooperative.");
 
-        if (db.ProviderStaff.Local.Any(s =>
-                s.ProviderId == providerId && s.UserId == userId) ||
-            await db.ProviderStaff.AnyAsync(
-                s => s.ProviderId == providerId && s.UserId == userId, ct))
-        {
-            return;
-        }
-
-        db.ProviderStaff.Add(new ProviderStaff
-        {
-            ProviderId = providerId,
-            UserId = userId
-        });
+        await data.AddProviderStaffAsync(providerId, userId, ct);
 
         // AccountRepository saves this membership and commits it
         // with the new Identity account.

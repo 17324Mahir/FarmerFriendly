@@ -10,7 +10,6 @@ using HarvestBridge.BLL.Services.Sales.Orders;
 using HarvestBridge.BLL.Services.Sales.Planning;
 using HarvestBridge.BLL.Services.Settlement;
 using HarvestBridge.DAL;
-using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,7 +31,7 @@ public static class DependencyInjection
             options.User.RequireUniqueEmail = true;
             options.Lockout.MaxFailedAccessAttempts = 5;
         })
-            .AddEntityFrameworkStores<HarvestBridgeDbContext>()
+            .AddDataAccessStores()
             .AddClaimsPrincipalFactory<ActorClaimsFactory>();
 
         services.AddScoped<AccountService>();

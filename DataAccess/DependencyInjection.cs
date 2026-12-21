@@ -1,6 +1,7 @@
 
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Repositories;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -35,7 +36,12 @@ public static class DependencyInjection
         services.AddScoped<IBuyerRequestRepository, BuyerRequestRepository>();
         services.AddScoped<LotAllocationRepository>();
         services.AddScoped<LogisticsRepository>();
+        services.AddScoped<TrackingRepository>();
 
         return services;
     }
+
+    // Keeps the choice of database store inside the data tier.
+    public static IdentityBuilder AddDataAccessStores(this IdentityBuilder builder) =>
+        builder.AddEntityFrameworkStores<HarvestBridgeDbContext>();
 }

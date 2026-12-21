@@ -1,4 +1,4 @@
-﻿
+
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 
 namespace HarvestBridge.DAL.Repositories;
 
-public sealed class LogisticsRepository
+public sealed partial class LogisticsRepository
 {
     private readonly Dictionary<(Type Type, long Id), object> locked = new();
     private Guid? transactionId;
@@ -18,15 +18,19 @@ public sealed class LogisticsRepository
         Db = db;
     }
 
-    public HarvestBridgeDbContext Db { get; }
+    private HarvestBridgeDbContext Db { get; }
 
     public void RequireScope(HarvestBridgeDbContext caller)
+    {
+        RequireContext(caller);
+        RequireTransaction();
+    }
+
+    public void RequireContext(HarvestBridgeDbContext caller)
     {
         if (!ReferenceEquals(Db, caller))
             throw new InvalidOperationException(
                 "Logistics must use the caller's DbContext and open transaction.");
-
-        RequireTransaction();
     }
 
     public Task<Trip?> LockTripAsync(long id, CancellationToken ct)

@@ -1,4 +1,3 @@
-﻿
 using System.Text.Json;
 using HarvestBridge.BLL.DTOs.Logistics;
 using HarvestBridge.BLL.Services.Marketplace;
@@ -8,8 +7,6 @@ using HarvestBridge.BLL.Services.Settlement;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
 using HarvestBridge.DAL.Serialization;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
@@ -71,39 +68,30 @@ public sealed class HandlingService(ICommandRunner commands)
 
             async (command, token) =>
             {
+                var repository = LogisticsOperations.Repository(command);
                 var source = await LogisticsOperations.SourceAsync(
-                    command.Db, lineId, token);
+                    repository, lineId, token);
 
                 var scope = LogisticsOperations.Sales(command);
                 var plan = await scope.LockPlan(source.Plan.Id, token);
                 var market = scope.Port<IMarketplaceCustody>();
 
-                var allLines = await LogisticsOperations.PlanLineIdsAsync(
-                    command.Db, plan.Id, token);
+                var allLines = await repository.ListPlanLineIdsAsync(plan.Id, token);
 
                 await market.LockSourcesAsync(
                     scope, plan.Id, allLines, token);
 
-                var repository = command.Services
-                    .GetRequiredService<LogisticsRepository>();
-
-                repository.RequireScope(command.Db);
-
                 var trip = await repository.LockTripAsync(
                     plan.TripId, token) ?? throw LogisticsOperations.Missing();
 
-                var planDays = await LogisticsOperations.PlanDayIdsAsync(
-                    command.Db, allLines, token);
+                var planDays = await repository.ListReservedDayIdsAsync(allLines, token);
 
                 var days = await LogisticsOperations.LockDaysAsync(
                     repository, planDays, token);
 
                 await AuthorizeAsync(command, kind, lineId, actor, token);
 
-                var prior = await command.Db.HandlingEvents
-                    .SingleOrDefaultAsync(
-                        e => e.OrderLineId == lineId && e.Kind == kind,
-                        token);
+                var prior = await repository.FindEventAsync(lineId, kind, token);
 
                 var evidence = intake is null
                     ? returnEvidence
@@ -127,15 +115,12 @@ public sealed class HandlingService(ICommandRunner commands)
                     return View(prior);
                 }
 
-                var reservation = await command.Db.TripReservations
-                    .SingleOrDefaultAsync(r => r.OrderLineId == lineId, token)
+                var reservation = await repository.FindTripReservationAsync(lineId, token)
                     ?? throw LogisticsOperations.Conflict(
                         "reservation_required",
                         "This source line has no trip reservation.");
 
-                var stay = await command.Db.StorageReservations
-                    .Where(r => r.OrderLineId == lineId)
-                    .ToListAsync(token);
+                var stay = await repository.ListLineStorageAsync([lineId], token);
 
                 var now = LogisticsOperations.Now();
 
@@ -174,7 +159,7 @@ public sealed class HandlingService(ICommandRunner commands)
                                 "Collect the line before its booked storage intake.");
 
                         await IntakeAsync(
-                            command, source, stay, days, intake!, now, token);
+                            repository, source, stay, days, intake!, now, token);
 
                         foreach (var row in stay)
                             row.State = "Occupied";
@@ -186,9 +171,7 @@ public sealed class HandlingService(ICommandRunner commands)
                     case "StorageReleased":
                         if (stay.Count == 0 ||
                             stay.Any(r => r.State != "Occupied") ||
-                            !await command.Db.HandlingEvents.AnyAsync(
-                                e => e.OrderLineId == lineId &&
-                                     e.Kind == "InStorage", token))
+                            await repository.FindEventAsync(lineId, "InStorage", token) is null)
                             throw LogisticsOperations.Conflict(
                                 "storage_release_unavailable",
                                 "Record physical intake before storage release.");
@@ -200,10 +183,7 @@ public sealed class HandlingService(ICommandRunner commands)
                         if (plan.State != "CancelPending" ||
                             reservation.State != "Collected" ||
                             stay.Any(r => r.State == "Occupied") ||
-                            await command.Db.HandlingEvents.AnyAsync(
-                                e => e.OrderLineId == lineId &&
-                                    (e.Kind == "Dispatched" ||
-                                     e.Kind == "Received"), token))
+                            await repository.HasDispatchEvidenceAsync([lineId], token))
                             throw LogisticsOperations.Conflict(
                                 "return_unavailable",
                                 "Return a cancelled, collected consignment after any storage custody has been released.");
@@ -229,8 +209,8 @@ public sealed class HandlingService(ICommandRunner commands)
                             "Unknown handling command.");
                 }
 
-                command.Db.HandlingEvents.Add(movement);
-                await command.Db.SaveChangesAsync(token);
+                repository.Add(movement);
+                await repository.SaveChangesAsync(token);
 
                 if (kind == "Collected")
                     await market.MarkCollectedAsync(
@@ -251,8 +231,9 @@ public sealed class HandlingService(ICommandRunner commands)
         CommandScope command, string kind, long lineId,
         CurrentActor actor, CancellationToken ct)
     {
+        var repository = LogisticsOperations.Repository(command);
         var source = await LogisticsOperations.SourceAsync(
-            command.Db, lineId, ct);
+            repository, lineId, ct);
 
         if (source.Plan.CooperativeId != actor.CooperativeId)
             throw LogisticsOperations.Forbidden();
@@ -260,21 +241,12 @@ public sealed class HandlingService(ICommandRunner commands)
         if (kind is "Collected" or "Returned")
         {
             await LogisticsOperations.RequireTripOperatorAsync(
-                command.Db, source.Plan.TripId, actor, ct,
+                repository, source.Plan.TripId, actor, ct,
                 kind == "Collected");
             return;
         }
 
-        var providers = await (
-            from reservation in command.Db.StorageReservations
-            join day in command.Db.BayDays
-                on reservation.BayDayId equals day.Id
-            join bay in command.Db.StorageBays
-                on day.BayId equals bay.Id
-            where reservation.OrderLineId == lineId
-            select bay.ProviderId)
-            .Distinct()
-            .ToArrayAsync(ct);
+        var providers = await repository.ListStorageProviderIdsAsync(lineId, ct);
 
         if (providers.Length != 1)
             throw LogisticsOperations.Conflict(
@@ -282,14 +254,14 @@ public sealed class HandlingService(ICommandRunner commands)
                 "The line needs one booked storage provider.");
 
         await LogisticsOperations.RequireProviderAsync(
-            command.Db, providers[0], actor,
+            repository, providers[0], actor,
             ParticipantRoles.StorageOperator, "Storage", ct,
             kind == "InStorage");
     }
 
     private static async Task IntakeAsync(
-        CommandScope command,
-        LogisticsOperations.Source source,
+        LogisticsRepository repository,
+        LineSource source,
         IReadOnlyList<StorageReservation> stay,
         IReadOnlyDictionary<long, BayDay> days,
         StorageIntakeDto input,
@@ -303,16 +275,15 @@ public sealed class HandlingService(ICommandRunner commands)
                 "storage_profile",
                 "Use the exact profile and bay accepted for the complete stay.");
 
-        var profile = await command.Db.StorageProfiles
-            .SingleOrDefaultAsync(p => p.Id == input.ProfileId, ct)
+        var profile = await repository.FindProfileAsync(input.ProfileId, ct)
             ?? throw LogisticsOperations.Conflict(
                 "storage_profile",
                 "The accepted handling profile was not found.");
 
         var bayId = days[stay[0].BayDayId].BayId;
 
-        var bay = await command.Db.StorageBays
-            .SingleAsync(b => b.Id == bayId, ct);
+        var bay = await repository.FindBayAsync(bayId, ct)
+            ?? throw LogisticsOperations.Missing("Storage bay not found.");
 
         if (profile.ProviderId != bay.ProviderId ||
             stay.Any(r => days[r.BayDayId].ProfileId != profile.Id))
@@ -345,20 +316,7 @@ public sealed class HandlingService(ICommandRunner commands)
                 "storage_date",
                 "Physical intake must occur during the booked stay; arrange a revised booking otherwise.");
 
-        var occupied = await (
-            from reservation in command.Db.StorageReservations
-            join day in command.Db.BayDays
-                on reservation.BayDayId equals day.Id
-            where day.BayId == bayId &&
-                  reservation.State == "Occupied"
-            select new
-            {
-                reservation.OrderLineId,
-                reservation.GrossG,
-                reservation.Crates
-            })
-            .Distinct()
-            .ToArrayAsync(ct);
+        var occupied = await repository.ListOccupiedLoadsAsync(bayId, ct);
 
         var occupiedG = occupied.Sum(r => (decimal)r.GrossG);
         var occupiedCrates = occupied.Sum(r => (long)r.Crates);

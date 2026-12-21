@@ -1,9 +1,7 @@
-﻿
 using HarvestBridge.BLL.DTOs.Logistics;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
@@ -12,40 +10,30 @@ public sealed partial class LogisticsCapacityService
     public async Task<object> ProvidersAsync(
         CurrentActor actor, CancellationToken ct)
     {
-        await LogisticsAccess.ActiveAsync(
-            db, actor, ct,
+        await LogisticsAccess.ActiveAsync(data, actor, ct,
             ParticipantRoles.Coordinator,
             ParticipantRoles.TransportOperator,
             ParticipantRoles.StorageOperator);
 
-        var query = db.Providers.AsNoTracking()
-            .Where(p =>
-                p.CooperativeId == actor.CooperativeId &&
-                p.IsActive);
-
-        if (actor.Role != ParticipantRoles.Coordinator)
+        var coordinator = actor.Role == ParticipantRoles.Coordinator;
+        var kind = actor.Role switch
         {
-            var kind = actor.Role == ParticipantRoles.TransportOperator
-                ? "Transport"
-                : "Storage";
-
-            query = query.Where(p =>
-                p.Kind == kind &&
-                db.ProviderStaff.Any(s =>
-                    s.ProviderId == p.Id &&
-                    s.UserId == actor.UserId));
-        }
+            ParticipantRoles.TransportOperator => "Transport",
+            ParticipantRoles.StorageOperator => "Storage",
+            _ => null
+        };
+        var providers = await data.ListProvidersAsync(
+            actor.CooperativeId, kind, coordinator ? null : actor.UserId, ct);
 
         return new
         {
-            Items = await query.OrderBy(p => p.Id)
-                .Select(p => new
+            Items = providers.Select(p => new
                 {
                     ProviderId = p.Id,
                     p.Name,
                     p.Kind
                 })
-                .ToArrayAsync(ct),
+                .ToArray(),
 
             NextCursor = (string?)null
         };
@@ -57,8 +45,7 @@ public sealed partial class LogisticsCapacityService
         string? cursor,
         CancellationToken ct)
     {
-        await LogisticsAccess.ActiveAsync(
-            db, actor, ct,
+        await LogisticsAccess.ActiveAsync(data, actor, ct,
             ParticipantRoles.Coordinator,
             ParticipantRoles.TransportOperator);
 
@@ -66,16 +53,10 @@ public sealed partial class LogisticsCapacityService
             MarketplaceHttp.Positive(providerId.Value, "provider ID");
 
         var after = MarketplaceHttp.ParseIdCursor(cursor);
-        var providers = ProviderIds(db, actor, "Transport");
+        var vehicles = await data.ListVehiclesAsync(
+            Providers(actor, "Transport"), providerId, after, PageSize + 1, ct);
 
-        var rows = await db.Vehicles.AsNoTracking()
-            .Where(v =>
-                providers.Contains(v.ProviderId) &&
-                v.Id > after &&
-                (!providerId.HasValue || v.ProviderId == providerId))
-            .OrderBy(v => v.Id)
-            .Take(PageSize + 1)
-            .Select(v => new
+        var rows = vehicles.Select(v => new
             {
                 VehicleId = v.Id,
                 v.ProviderId,
@@ -83,7 +64,7 @@ public sealed partial class LogisticsCapacityService
                 v.RatedGrossG,
                 v.RatedCrates
             })
-            .ToListAsync(ct);
+            .ToList();
 
         return Page(rows, v => v.VehicleId);
     }
@@ -111,8 +92,7 @@ public sealed partial class LogisticsCapacityService
 
             async (scope, token) =>
             {
-                await LogisticsAccess.ProviderAsync(
-                    scope.Db, value.ProviderId,
+                await LogisticsAccess.ProviderAsync(Repo(scope), value.ProviderId,
                     actor, "Transport", token);
             },
 
@@ -121,10 +101,8 @@ public sealed partial class LogisticsCapacityService
                 await Repo(scope).LockProviderAsync(
                     value.ProviderId, token);
 
-                if (await scope.Db.Vehicles.AnyAsync(
-                    v => v.ProviderId == value.ProviderId &&
-                         v.Registration == value.Registration,
-                    token))
+                if (await Repo(scope).VehicleExistsAsync(
+                    value.ProviderId, value.Registration, token))
                 {
                     throw CapacityRules.Conflict(
                         "This vehicle registration already exists.",
@@ -139,8 +117,8 @@ public sealed partial class LogisticsCapacityService
                     RatedCrates = value.RatedCrates
                 };
 
-                scope.Db.Vehicles.Add(vehicle);
-                await scope.Db.SaveChangesAsync(token);
+                Repo(scope).Add(vehicle);
+                await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
                     201,
@@ -165,8 +143,7 @@ public sealed partial class LogisticsCapacityService
         string? cursor,
         CancellationToken ct)
     {
-        await LogisticsAccess.ActiveAsync(
-            db, actor, ct,
+        await LogisticsAccess.ActiveAsync(data, actor, ct,
             ParticipantRoles.Coordinator,
             ParticipantRoles.StorageOperator);
 
@@ -177,17 +154,8 @@ public sealed partial class LogisticsCapacityService
             MarketplaceHttp.Positive(cropId.Value, "crop ID");
 
         var after = MarketplaceHttp.ParseIdCursor(cursor);
-        var providers = ProviderIds(db, actor, "Storage");
-
-        var rows = await db.StorageProfiles.AsNoTracking()
-            .Where(p =>
-                providers.Contains(p.ProviderId) &&
-                p.Id > after &&
-                (!providerId.HasValue || p.ProviderId == providerId) &&
-                (!cropId.HasValue || p.CropId == cropId))
-            .OrderBy(p => p.Id)
-            .Take(PageSize + 1)
-            .ToListAsync(ct);
+        var rows = await data.ListProfilesAsync(
+            Providers(actor, "Storage"), providerId, cropId, after, PageSize + 1, ct);
 
         var page = rows.Select(p => new
         {
@@ -250,8 +218,7 @@ public sealed partial class LogisticsCapacityService
 
             async (scope, token) =>
             {
-                await LogisticsAccess.ProviderAsync(
-                    scope.Db, value.ProviderId,
+                await LogisticsAccess.ProviderAsync(Repo(scope), value.ProviderId,
                     actor, "Storage", token);
             },
 
@@ -260,21 +227,14 @@ public sealed partial class LogisticsCapacityService
                 await Repo(scope).LockProviderAsync(
                     value.ProviderId, token);
 
-                if (!await scope.Db.Crops.AnyAsync(
-                    c => c.Id == value.CropId && c.IsActive,
-                    token))
+                if (!await Repo(scope).IsActiveCropAsync(value.CropId, token))
                 {
                     throw CapacityRules.Invalid(
                         "Choose an active crop for this handling profile.");
                 }
 
-                var revision = await scope.Db.StorageProfiles
-                    .Where(p =>
-                        p.ProviderId == value.ProviderId &&
-                        p.ProfileCode == value.ProfileCode)
-                    .OrderByDescending(p => p.Revision)
-                    .Select(p => (int?)p.Revision)
-                    .FirstOrDefaultAsync(token) ?? 0;
+                var revision = await Repo(scope).LatestProfileRevisionAsync(
+                    value.ProviderId, value.ProfileCode, token);
 
                 if (revision != value.ExpectedRevision)
                 {
@@ -292,8 +252,8 @@ public sealed partial class LogisticsCapacityService
                     Revision = revision + 1
                 };
 
-                scope.Db.StorageProfiles.Add(profile);
-                await scope.Db.SaveChangesAsync(token);
+                Repo(scope).Add(profile);
+                await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
                     201,

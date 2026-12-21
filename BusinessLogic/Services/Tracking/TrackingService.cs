@@ -1,16 +1,15 @@
-﻿
 using HarvestBridge.BLL.DTOs.Marketplace;
 using HarvestBridge.BLL.DTOs.Tracking;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.DAL.EF;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.BLL.Services.Tracking;
 
 public sealed class TrackingService(
-    HarvestBridgeDbContext reads,
+    TrackingRepository tracking,
+    LogisticsRepository logistics,
     ICommandRunner commands,
     TimeProvider clock) : ITrackingService
 {
@@ -19,38 +18,22 @@ public sealed class TrackingService(
     public async Task<PageDto<DriverTripDto>> DriverTripsAsync(
         CurrentActor actor, string? cursor, CancellationToken ct)
     {
-        await RequireLiveActorAsync(reads, actor, ParticipantRoles.Driver, ct);
+        await RequireLiveActorAsync(actor, ParticipantRoles.Driver, ct);
         var after = MarketplaceHttp.ParseIdCursor(cursor);
 
-        var rows = await (from trip in reads.Trips.AsNoTracking()
-                          join vehicle in reads.Vehicles on trip.VehicleId equals vehicle.Id
-                          join provider in reads.Providers on vehicle.ProviderId equals provider.Id
-                          where trip.Id > after && trip.DriverId == actor.UserId &&
-                              provider.CooperativeId == actor.CooperativeId &&
-                              provider.Kind == "Transport" && provider.IsActive &&
-                              reads.ProviderStaff.Any(staff =>
-                                  staff.ProviderId == provider.Id && staff.UserId == actor.UserId)
-                          orderby trip.Id
-                          select new DriverTripDto
-                          {
-                              TripId = trip.Id,
-                              Destination = trip.Destination,
-                              Status = trip.Status,
-                              DeliverFromUtc = trip.DeliverFromUtc,
-                              SessionId = trip.Status == "Dispatched"
-                                  ? reads.TrackingSessions.Where(session =>
-                                          session.TripId == trip.Id &&
-                                          session.DriverId == actor.UserId &&
-                                          session.EndedAtUtc == null &&
-                                          session.DriverAssignmentRevision == trip.DriverAssignmentRevision)
-                                      .Select(session => (long?)session.Id)
-                                      .SingleOrDefault()
-                                  : null
-                          }).Take(PageSize + 1).ToListAsync(ct);
+        var rows = await tracking.ListDriverTripsAsync(
+            actor.UserId, actor.CooperativeId, after, PageSize + 1, ct);
 
         return new PageDto<DriverTripDto>
         {
-            Items = rows.Take(PageSize).ToList(),
+            Items = rows.Take(PageSize).Select(row => new DriverTripDto
+            {
+                TripId = row.TripId,
+                Destination = row.Destination,
+                Status = row.Status,
+                DeliverFromUtc = row.DeliverFromUtc,
+                SessionId = row.SessionId
+            }).ToList(),
             NextCursor = rows.Count > PageSize
                 ? MarketplaceHttp.MakeIdCursor(rows[PageSize - 1].TripId)
                 : null
@@ -76,10 +59,8 @@ public sealed class TrackingService(
                 var trip = await RequireDriverTripAsync(
                     scope.Db, tripId, actor, token);
 
-                var existing = await scope.Db.TrackingSessions
-                    .SingleOrDefaultAsync(session =>
-                        session.TripId == tripId &&
-                        session.EndedAtUtc == null, token);
+                var sessions = new TrackingRepository(scope.Db);
+                var existing = await sessions.FindOpenSessionAsync(tripId, token);
 
                 if (existing is not null &&
                     existing.DriverId == actor.UserId &&
@@ -92,8 +73,7 @@ public sealed class TrackingService(
                 {
                     await TrackingLifecycle.CloseAsync(
                         scope.Db, tripId, "DriverReassigned", now, token);
-
-                    await scope.Db.SaveChangesAsync(token);
+                    await sessions.SaveChangesAsync(token);
                 }
 
                 var session = new TrackingSession
@@ -104,8 +84,8 @@ public sealed class TrackingService(
                     StartedAtUtc = now
                 };
 
-                scope.Db.TrackingSessions.Add(session);
-                await scope.Db.SaveChangesAsync(token);
+                sessions.Add(session);
+                await sessions.SaveChangesAsync(token);
 
                 return new CommandResponse(201, SessionView(session));
             }, ct);
@@ -137,7 +117,7 @@ public sealed class TrackingService(
                     session.EndedAtUtc =
                         now < session.StartedAtUtc ? session.StartedAtUtc : now;
                     session.EndReason = "DriverStopped";
-                    await scope.Db.SaveChangesAsync(token);
+                    await new TrackingRepository(scope.Db).SaveChangesAsync(token);
                 }
 
                 return new CommandResponse(200, SessionView(session));
@@ -174,10 +154,8 @@ public sealed class TrackingService(
                         "invalid_capture_time");
                 }
 
-                var existing = await scope.Db.TrackingSamples
-                    .SingleOrDefaultAsync(sample =>
-                        sample.SessionId == sessionId &&
-                        sample.SampleId == fix.SampleId, token);
+                var samples = new TrackingRepository(scope.Db);
+                var existing = await samples.FindSampleAsync(sessionId, fix.SampleId, token);
 
                 if (existing is not null)
                 {
@@ -205,8 +183,8 @@ public sealed class TrackingService(
                     AccuracyM = fix.AccuracyM
                 };
 
-                scope.Db.TrackingSamples.Add(sample);
-                await scope.Db.SaveChangesAsync(token);
+                samples.Add(sample);
+                await samples.SaveChangesAsync(token);
 
                 return new CommandResponse(201, FixView(sample));
             }, ct);
@@ -215,20 +193,11 @@ public sealed class TrackingService(
     public async Task<object> LatestAsync(
         long tripId, CurrentActor actor, CancellationToken ct)
     {
-        await RequireLiveActorAsync(
-            reads, actor, ParticipantRoles.Coordinator, ct);
+        await RequireLiveActorAsync(actor, ParticipantRoles.Coordinator, ct);
 
         MarketplaceHttp.Positive(tripId, "tripId");
 
-        var access = await (from trip in reads.Trips.AsNoTracking()
-                            join vehicle in reads.Vehicles on trip.VehicleId equals vehicle.Id
-                            join provider in reads.Providers on vehicle.ProviderId equals provider.Id
-                            where trip.Id == tripId
-                            select new
-                            {
-                                trip.CoordinatorId,
-                                provider.CooperativeId
-                            }).SingleOrDefaultAsync(ct) ?? throw Missing();
+        var access = await tracking.FindTripCoordinatorAsync(tripId, ct) ?? throw Missing();
 
         if (access.CoordinatorId != actor.UserId ||
             access.CooperativeId != actor.CooperativeId)
@@ -236,41 +205,8 @@ public sealed class TrackingService(
 
         var now = Now();
 
-        var fix = await (from sample in reads.TrackingSamples.AsNoTracking()
-                         join session in reads.TrackingSessions
-                             on sample.SessionId equals session.Id
-                         join trip in reads.Trips on session.TripId equals trip.Id
-                         join vehicle in reads.Vehicles on trip.VehicleId equals vehicle.Id
-                         join provider in reads.Providers on vehicle.ProviderId equals provider.Id
-                         join driver in reads.Users on session.DriverId equals driver.Id
-                         join userRole in reads.UserRoles on driver.Id equals userRole.UserId
-                         join role in reads.Roles on userRole.RoleId equals role.Id
-                         where trip.Id == tripId &&
-                             trip.CoordinatorId == actor.UserId &&
-                             provider.CooperativeId == actor.CooperativeId &&
-                             provider.Kind == "Transport" && provider.IsActive &&
-                             trip.Status == "Dispatched" &&
-                             session.EndedAtUtc == null &&
-                             session.DriverId == trip.DriverId &&
-                             session.DriverAssignmentRevision == trip.DriverAssignmentRevision &&
-                             driver.IsActive &&
-                             driver.CooperativeId == provider.CooperativeId &&
-                             role.Name == ParticipantRoles.Driver &&
-                             reads.ProviderStaff.Any(staff =>
-                                 staff.ProviderId == provider.Id &&
-                                 staff.UserId == driver.Id) &&
-                             sample.CapturedAtUtc >= session.StartedAtUtc &&
-                             sample.CapturedAtUtc <= now
-                         orderby sample.CapturedAtUtc descending, sample.Id
-                         select new
-                         {
-                             sample.SessionId,
-                             sample.CapturedAtUtc,
-                             sample.ReceivedAtUtc,
-                             sample.Latitude,
-                             sample.Longitude,
-                             sample.AccuracyM
-                         }).FirstOrDefaultAsync(ct);
+        var fix = await tracking.FindLatestSampleAsync(
+            tripId, actor.UserId, actor.CooperativeId, now, ct);
 
         if (fix is null)
             return new { Available = false };
@@ -298,10 +234,7 @@ public sealed class TrackingService(
     {
         MarketplaceHttp.Positive(sessionId, "sessionId");
 
-        return await reads.TrackingSessions.AsNoTracking()
-            .Where(session => session.Id == sessionId)
-            .Select(session => (long?)session.TripId)
-            .SingleOrDefaultAsync(ct) ?? throw Missing();
+        return await tracking.FindSessionTripIdAsync(sessionId, ct) ?? throw Missing();
     }
 
     private static async Task<Trip> RequireDriverTripAsync(
@@ -310,18 +243,16 @@ public sealed class TrackingService(
     {
         MarketplaceHttp.RequireRole(actor, ParticipantRoles.Driver);
 
-        var trip = await new LogisticsRepository(db)
-            .LockTripAsync(tripId, ct) ?? throw Missing();
+        var repository = new LogisticsRepository(db);
+        var trip = await repository.LockTripAsync(tripId, ct) ?? throw Missing();
 
-        var provider = await ProviderAsync(db, trip, ct);
+        var provider = await repository.GetVehicleProviderAsync(trip.VehicleId, ct);
 
         if (trip.DriverId != actor.UserId ||
             provider.CooperativeId != actor.CooperativeId ||
             !provider.IsActive ||
             provider.Kind != "Transport" ||
-            !await db.ProviderStaff.AnyAsync(
-                staff => staff.ProviderId == provider.Id &&
-                         staff.UserId == actor.UserId, ct))
+            !await repository.IsProviderStaffAsync(provider.Id, actor.UserId, ct))
             throw Forbidden();
 
         if (trip.Status != "Dispatched")
@@ -370,7 +301,7 @@ public sealed class TrackingService(
         var trip = await repository.LockTripAsync(
             tripId, ct) ?? throw Missing();
 
-        var provider = await ProviderAsync(db, trip, ct);
+        var provider = await repository.GetVehicleProviderAsync(trip.VehicleId, ct);
 
         var session = await repository.LockSessionAsync(
             sessionId, ct) ?? throw Missing();
@@ -385,29 +316,13 @@ public sealed class TrackingService(
         return session;
     }
 
-    private static Task<Provider> ProviderAsync(
-        HarvestBridgeDbContext db, Trip trip, CancellationToken ct) =>
-        (from vehicle in db.Vehicles
-         join provider in db.Providers
-             on vehicle.ProviderId equals provider.Id
-         where vehicle.Id == trip.VehicleId
-         select provider).SingleAsync(ct);
-
-    private static async Task RequireLiveActorAsync(
-        HarvestBridgeDbContext db, CurrentActor actor,
-        string expectedRole, CancellationToken ct)
+    private async Task RequireLiveActorAsync(
+        CurrentActor actor, string expectedRole, CancellationToken ct)
     {
         MarketplaceHttp.RequireRole(actor, expectedRole);
 
-        if (!await (from user in db.Users
-                    join membership in db.UserRoles
-                        on user.Id equals membership.UserId
-                    join role in db.Roles
-                        on membership.RoleId equals role.Id
-                    where user.Id == actor.UserId &&
-                        user.CooperativeId == actor.CooperativeId &&
-                        user.IsActive && role.Name == expectedRole
-                    select user.Id).AnyAsync(ct))
+        if (!await logistics.HasActiveRoleAsync(
+                actor.UserId, actor.CooperativeId, expectedRole, ct))
             throw Forbidden();
     }
 

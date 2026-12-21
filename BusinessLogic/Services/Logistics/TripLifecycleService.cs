@@ -1,4 +1,3 @@
-﻿
 using HarvestBridge.BLL.DTOs.Logistics;
 using HarvestBridge.BLL.DTOs.Sales;
 using HarvestBridge.BLL.Services.Marketplace;
@@ -7,8 +6,6 @@ using HarvestBridge.BLL.Services.Sales.Orders;
 using HarvestBridge.BLL.Services.Tracking;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
@@ -58,7 +55,8 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                     async (command, token) =>
                     {
                         var scope = LogisticsOperations.Sales(command);
-                        var planIds = await ParticipatingPlansAsync(command, tripId, token);
+                        var repository = LogisticsOperations.Repository(command);
+                        var planIds = await repository.ListTripPlanIdsAsync(tripId, activeOnly: false, token);
                         var plans = new List<SalesPlan>();
 
                         foreach (var id in planIds)
@@ -67,33 +65,27 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                         var allLines = new List<long>();
 
                         foreach (var plan in plans)
-                            allLines.AddRange(await LogisticsOperations.PlanLineIdsAsync(command.Db, plan.Id, token));
+                            allLines.AddRange(await repository.ListPlanLineIdsAsync(plan.Id, token));
 
                         if (allLines.Count != 0)
                             await scope.Port<IMarketplaceOrderAllocation>().LockStockForReleaseAsync(
                                 scope, allLines.Distinct().Order().ToArray(), token);
 
-                        var repository = command.Services.GetRequiredService<LogisticsRepository>();
-                        repository.RequireScope(command.Db);
-
                         var trip = await repository.LockTripAsync(tripId, token)
                             ?? throw LogisticsOperations.Missing();
 
-                        var currentPlans = await ParticipatingPlansAsync(command, tripId, token);
+                        var currentPlans = await repository.ListTripPlanIdsAsync(tripId, activeOnly: false, token);
 
                         if (currentPlans.Except(planIds).Any())
                             throw new BookingSetChangedException();
 
                         await LogisticsOperations.LockDaysAsync(repository,
-                            await LogisticsOperations.PlanDayIdsAsync(command.Db, allLines, token), token);
+                            await repository.ListReservedDayIdsAsync(allLines, token), token);
 
                         await AuthorizeAsync(command, operation, tripId, actor, token);
                         MarketplaceHttp.RequireVersion(versions, trip.Version);
 
-                        var reservations = await command.Db.TripReservations
-                            .Where(r => r.TripId == tripId)
-                            .OrderBy(r => r.OrderLineId)
-                            .ToListAsync(token);
+                        var reservations = await repository.ListTripReservationsAsync(tripId, token);
 
                         var active = reservations.Where(r => r.State != "Released").ToArray();
                         var now = LogisticsOperations.Now();
@@ -117,7 +109,7 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                                 foreach (var reservation in active)
                                 {
                                     var source = await LogisticsOperations.SourceAsync(
-                                        command.Db, reservation.OrderLineId, token);
+                                        repository, reservation.OrderLineId, token);
 
                                     var plan = plans.Single(p => p.Id == source.Plan.Id);
 
@@ -126,23 +118,19 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                                             "dispatch_unavailable",
                                             "Resolve every pending plan cancellation before dispatch.");
 
-                                    var events = await command.Db.HandlingEvents
-                                        .Where(e => e.OrderLineId == reservation.OrderLineId)
-                                        .Select(e => e.Kind)
-                                        .ToArrayAsync(token);
+                                    var events = await repository.ListEventKindsAsync(
+                                        reservation.OrderLineId, token);
 
-                                    var storage = await command.Db.StorageReservations
-                                        .Where(r => r.OrderLineId == reservation.OrderLineId)
-                                        .ToArrayAsync(token);
+                                    var storage = await repository.ListLineStorageAsync(
+                                        [reservation.OrderLineId], token);
 
-                                    var allocation = await command.Db.LotAllocations
-                                        .SingleOrDefaultAsync(
-                                            a => a.OrderLineId == reservation.OrderLineId, token);
+                                    var allocation = await repository.FindLotAllocationAsync(
+                                        reservation.OrderLineId, token);
 
                                     if (!events.Contains("Collected") || events.Contains("Returned") ||
                                         events.Contains("Dispatched") || allocation?.State != "Collected" ||
                                         (source.Line.QuoteLine.StorageDays.Count != 0 &&
-                                            (storage.Length != source.Line.QuoteLine.StorageDays.Count ||
+                                            (storage.Count != source.Line.QuoteLine.StorageDays.Count ||
                                              storage.Any(r => r.State != "Released") ||
                                              !events.Contains("InStorage") ||
                                              !events.Contains("StorageReleased"))))
@@ -154,11 +142,11 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                                 foreach (var reservation in active)
                                 {
                                     var source = await LogisticsOperations.SourceAsync(
-                                        command.Db, reservation.OrderLineId, token);
+                                        repository, reservation.OrderLineId, token);
 
                                     reservation.State = "Dispatched";
 
-                                    command.Db.HandlingEvents.Add(new HandlingEvent
+                                    repository.Add(new HandlingEvent
                                     {
                                         OrderLineId = reservation.OrderLineId,
                                         Kind = "Dispatched",
@@ -224,18 +212,8 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                                 }
                                 else
                                 {
-                                    var affected = await (
-                                        from reservation in command.Db.TripReservations
-                                        join line in command.Db.Set<OrderLine>()
-                                            on reservation.OrderLineId equals line.Id
-                                        join order in command.Db.Set<SalesOrder>()
-                                            on line.OrderId equals order.Id
-                                        where reservation.TripId == tripId &&
-                                              reservation.State != "Released"
-                                        select order.PlanId)
-                                        .Distinct()
-                                        .OrderBy(id => id)
-                                        .ToArrayAsync(token);
+                                    var affected = await repository.ListTripPlanIdsAsync(
+                                        tripId, activeOnly: true, token);
 
                                     if (!affected.SequenceEqual(
                                         cancellation!.Dispositions.Select(d => d.PlanId)))
@@ -251,17 +229,7 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                                             plan.CooperativeId != actor.CooperativeId)
                                             throw LogisticsOperations.Forbidden();
 
-                                        var evidenceLine = await (
-                                            from movement in command.Db.HandlingEvents
-                                            join line in command.Db.Set<OrderLine>()
-                                                on movement.OrderLineId equals line.Id
-                                            join order in command.Db.Set<SalesOrder>()
-                                                on line.OrderId equals order.Id
-                                            where order.PlanId == plan.Id &&
-                                                  movement.Kind == "Dispatched"
-                                            orderby line.Id
-                                            select (long?)line.Id)
-                                            .FirstOrDefaultAsync(token)
+                                        var evidenceLine = await repository.FindDispatchedLineIdAsync(plan.Id, token)
                                             ?? throw LogisticsOperations.Conflict(
                                                 "dispatch_required",
                                                 "The affected plan has no dispatch evidence.");
@@ -289,7 +257,7 @@ public sealed class TripLifecycleService(ICommandRunner commands)
                                 throw new InvalidOperationException("Unknown trip transition.");
                         }
 
-                        await command.Db.SaveChangesAsync(token);
+                        await repository.SaveChangesAsync(token);
 
                         return new CommandResponse(200, new
                         {
@@ -319,22 +287,9 @@ public sealed class TripLifecycleService(ICommandRunner commands)
         CurrentActor actor, CancellationToken ct) =>
         operation == "cancel"
             ? LogisticsOperations.RequireTripCoordinatorAsync(
-                command.Db, tripId, actor, ct)
+                LogisticsOperations.Repository(command), tripId, actor, ct)
             : LogisticsOperations.RequireTripOperatorAsync(
-                command.Db, tripId, actor, ct);
-
-    private static Task<long[]> ParticipatingPlansAsync(
-        CommandScope command, long tripId, CancellationToken ct) =>
-        (from reservation in command.Db.TripReservations.AsNoTracking()
-         join line in command.Db.Set<OrderLine>()
-             on reservation.OrderLineId equals line.Id
-         join order in command.Db.Set<SalesOrder>()
-             on line.OrderId equals order.Id
-         where reservation.TripId == tripId
-         select order.PlanId)
-        .Distinct()
-        .OrderBy(id => id)
-        .ToArrayAsync(ct);
+                LogisticsOperations.Repository(command), tripId, actor, ct);
 
     private sealed class BookingSetChangedException : Exception { }
 }

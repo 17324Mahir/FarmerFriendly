@@ -1,11 +1,9 @@
-﻿
 using HarvestBridge.BLL.DTOs.Logistics;
 using HarvestBridge.BLL.Services.Marketplace;
 using HarvestBridge.BLL.Services.Sales.Planning;
 using HarvestBridge.BLL.Services.Tracking;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.BLL.Services.Logistics;
 
@@ -14,8 +12,7 @@ public sealed partial class LogisticsCapacityService
     public async Task<object> TripsAsync(
         TripQueryDto query, CurrentActor actor, CancellationToken ct)
     {
-        await LogisticsAccess.ActiveAsync(
-            db, actor, ct,
+        await LogisticsAccess.ActiveAsync(data, actor, ct,
             ParticipantRoles.Coordinator,
             ParticipantRoles.TransportOperator);
 
@@ -36,52 +33,21 @@ public sealed partial class LogisticsCapacityService
         var destination = MarketplaceHttp.OptionalText(
             query.Destination, 240, "Destination");
 
-        var providers = ProviderIds(db, actor, "Transport");
-        var vehicles = db.Vehicles
-            .Where(v => providers.Contains(v.ProviderId))
-            .Select(v => v.Id);
+        var rows = await data.SearchTripsAsync(
+            new TripSearch(
+                Providers(actor, "Transport"),
+                after,
+                PageSize + 1,
+                actor.Role == ParticipantRoles.Coordinator ? actor.UserId : null,
+                destination,
+                from,
+                until,
+                query.GrossG,
+                query.Crates),
+            ct);
 
-        var trips = db.Trips.AsNoTracking()
-            .Where(t => vehicles.Contains(t.VehicleId) && t.Id > after);
-
-        if (actor.Role == ParticipantRoles.Coordinator)
-            trips = trips.Where(t => t.CoordinatorId == actor.UserId);
-
-        if (destination is not null)
-            trips = trips.Where(t => t.Destination == destination);
-
-        if (from.HasValue)
-            trips = trips.Where(t => t.DeliverToUtc > from.Value);
-
-        if (until.HasValue)
-            trips = trips.Where(t => t.DeliverFromUtc < until.Value);
-
-        if (query.GrossG.HasValue)
-            trips = trips.Where(t =>
-                t.Status == "Open" &&
-                t.MaxGrossG - t.UsedGrossG >= query.GrossG.Value);
-
-        if (query.Crates.HasValue)
-            trips = trips.Where(t =>
-                t.Status == "Open" &&
-                t.MaxCrates - t.UsedCrates >= query.Crates.Value);
-
-        var rows = await trips.OrderBy(t => t.Id)
-            .Take(PageSize + 1)
-            .ToListAsync(ct);
-
-        var ids = rows.Select(t => t.Id).ToArray();
-
-        var memberships = await (
-            from reservation in db.TripReservations
-            join line in db.Set<OrderLine>()
-                on reservation.OrderLineId equals line.Id
-            join order in db.Set<SalesOrder>()
-                on line.OrderId equals order.Id
-            where ids.Contains(reservation.TripId) &&
-                  reservation.State != "Released"
-            select new { reservation.TripId, order.PlanId }
-        ).Distinct().ToArrayAsync(ct);
+        var memberships = await data.ListBookedPlansAsync(
+            rows.Select(t => t.Id).ToArray(), ct);
 
         return Page(
             rows.Select(t => TripView(
@@ -98,19 +64,9 @@ public sealed partial class LogisticsCapacityService
     public async Task<CommandResponse> TripAsync(
         long id, CurrentActor actor, CancellationToken ct)
     {
-        var trip = await LogisticsAccess.TripAsync(
-            db, id, actor, true, ct);
+        var trip = await LogisticsAccess.TripAsync(data, id, actor, true, ct);
 
-        var plans = await (
-            from reservation in db.TripReservations
-            join line in db.Set<OrderLine>()
-                on reservation.OrderLineId equals line.Id
-            join order in db.Set<SalesOrder>()
-                on line.OrderId equals order.Id
-            where reservation.TripId == id &&
-                  reservation.State != "Released"
-            select order.PlanId
-        ).Distinct().OrderBy(p => p).ToArrayAsync(ct);
+        var plans = await data.ListTripPlanIdsAsync(id, activeOnly: true, ct);
 
         return new CommandResponse(
             200, TripView(trip, plans), trip.Version);
@@ -130,26 +86,19 @@ public sealed partial class LogisticsCapacityService
 
             async (scope, token) =>
             {
-                var vehicle = await scope.Db.Vehicles
-                    .AsNoTracking()
-                    .SingleOrDefaultAsync(
-                        v => v.Id == value.VehicleId, token)
+                var vehicle = await Repo(scope).FindVehicleAsync(value.VehicleId, token)
                     ?? throw CapacityRules.Missing("Vehicle not found.");
 
-                await LogisticsAccess.ProviderAsync(
-                    scope.Db, vehicle.ProviderId,
+                await LogisticsAccess.ProviderAsync(Repo(scope), vehicle.ProviderId,
                     actor, "Transport", token);
             },
 
             async (scope, token) =>
             {
-                var vehicle = await scope.Db.Vehicles
-                    .AsNoTracking()
-                    .SingleAsync(
-                        v => v.Id == value.VehicleId, token);
+                var vehicle = await Repo(scope).FindVehicleAsync(value.VehicleId, token)
+                    ?? throw CapacityRules.Missing("Vehicle not found.");
 
-                var provider = await LogisticsAccess.ProviderAsync(
-                    scope.Db, vehicle.ProviderId,
+                var provider = await LogisticsAccess.ProviderAsync(Repo(scope), vehicle.ProviderId,
                     actor, "Transport", token);
 
                 if (value.MaxGrossG > vehicle.RatedGrossG ||
@@ -159,11 +108,10 @@ public sealed partial class LogisticsCapacityService
                         "Trip capacity cannot exceed the vehicle's rated limits.");
                 }
 
-                await LogisticsAccess.DriverAsync(
-                    scope.Db, value.DriverId, provider, token);
+                await LogisticsAccess.DriverAsync(Repo(scope), value.DriverId, provider, token);
 
                 var coordinator = await assignment.ResolveAsync(
-                    scope.Db, provider, token);
+                    Repo(scope), provider, token);
 
                 var trip = new Trip
                 {
@@ -182,8 +130,8 @@ public sealed partial class LogisticsCapacityService
                     Status = "Open"
                 };
 
-                scope.Db.Trips.Add(trip);
-                await scope.Db.SaveChangesAsync(token);
+                Repo(scope).Add(trip);
+                await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
                     201, TripView(trip), trip.Version);
@@ -209,8 +157,7 @@ public sealed partial class LogisticsCapacityService
             {
                 await Repo(scope).LockTripAsync(id, token);
 
-                await LogisticsAccess.TripAsync(
-                    scope.Db, id, actor, false, token);
+                await LogisticsAccess.TripAsync(Repo(scope), id, actor, false, token);
             },
 
             async (scope, token) =>
@@ -223,26 +170,19 @@ public sealed partial class LogisticsCapacityService
                 if (trip.Status is not ("Open" or "Dispatched"))
                     throw CapacityRules.Conflict("This trip is closed.");
 
-                var oldVehicle = await scope.Db.Vehicles
-                    .AsNoTracking()
-                    .SingleAsync(v => v.Id == trip.VehicleId, token);
+                var currentProvider = await Repo(scope).GetVehicleProviderAsync(trip.VehicleId, token);
 
-                var vehicle = await scope.Db.Vehicles
-                    .AsNoTracking()
-                    .SingleOrDefaultAsync(
-                        v => v.Id == value.VehicleId, token)
+                var vehicle = await Repo(scope).FindVehicleAsync(value.VehicleId, token)
                     ?? throw CapacityRules.Missing("Vehicle not found.");
 
-                if (vehicle.ProviderId != oldVehicle.ProviderId)
+                if (vehicle.ProviderId != currentProvider.Id)
                     throw CapacityRules.Invalid(
                         "A trip must stay with its original transport provider.");
 
-                var provider = await LogisticsAccess.ProviderAsync(
-                    scope.Db, vehicle.ProviderId,
+                var provider = await LogisticsAccess.ProviderAsync(Repo(scope), vehicle.ProviderId,
                     actor, "Transport", token);
 
-                await LogisticsAccess.DriverAsync(
-                    scope.Db, value.DriverId, provider, token);
+                await LogisticsAccess.DriverAsync(Repo(scope), value.DriverId, provider, token);
 
                 if (value.MaxGrossG > vehicle.RatedGrossG ||
                     value.MaxCrates > vehicle.RatedCrates)
@@ -268,10 +208,7 @@ public sealed partial class LogisticsCapacityService
                     trip.DeliverFromUtc != value.DeliverFromUtc ||
                     trip.DeliverToUtc != value.DeliverToUtc;
 
-                var booked = await scope.Db.TripReservations
-                    .AnyAsync(
-                        r => r.TripId == id && r.State != "Released",
-                        token);
+                var booked = await Repo(scope).HasActiveTripReservationsAsync(id, token);
 
                 if (booked && routeChanged)
                     throw CapacityRules.Conflict(
@@ -312,7 +249,7 @@ public sealed partial class LogisticsCapacityService
                 trip.MaxCrates = value.MaxCrates;
                 trip.FareBudgetBdt = value.FareBudgetBdt;
 
-                await scope.Db.SaveChangesAsync(token);
+                await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
                     200, TripView(trip), trip.Version);
@@ -326,61 +263,15 @@ public sealed partial class LogisticsCapacityService
         string? cursor,
         CancellationToken ct)
     {
-        var trip = await LogisticsAccess.TripAsync(
-            db, id, actor, false, ct);
+        var trip = await LogisticsAccess.TripAsync(data, id, actor, false, ct);
 
         var after = MarketplaceHttp.ParseIdCursor(cursor);
 
-        var plans = await db.Set<SalesPlan>()
-            .AsNoTracking()
-            .Where(p =>
-                p.TripId == id &&
-                p.Id > after &&
-                (p.State == "Draft" || p.State == "Quoted"))
-            .OrderBy(p => p.Id)
-            .Take(PageSize + 1)
-            .ToListAsync(ct);
-
+        var plans = await data.ListPlansAwaitingFareAsync(id, after, PageSize + 1, ct);
         var ids = plans.Select(p => p.Id).ToArray();
-
-        var offers = await db.FareOffers.AsNoTracking()
-            .Where(f => f.TripId == id && ids.Contains(f.PlanId))
-            .OrderByDescending(f => f.Revision)
-            .ToListAsync(ct);
-
-        var requests = await (
-            from member in db.Set<PlanRequest>()
-            join request in db.Requests
-                on member.RequestId equals request.Id
-            where ids.Contains(member.PlanId) && member.IsActive
-            select new
-            {
-                member.PlanId,
-                request.RequestedG,
-                request.DeliveryStartUtc,
-                request.DeliveryEndUtc
-            }
-        ).ToArrayAsync(ct);
-
-        var quoted = await (
-            from member in db.Set<PlanRequest>()
-            join plan in db.Set<SalesPlan>()
-                on member.PlanId equals plan.Id
-            join quote in db.Set<QuoteVersion>()
-                on member.Id equals quote.PlanRequestId
-            join line in db.Set<QuoteLine>()
-                on quote.Id equals line.QuoteVersionId
-            where ids.Contains(plan.Id) &&
-                  member.IsActive &&
-                  plan.State == "Quoted" &&
-                  quote.Round == plan.Round
-            select new
-            {
-                PlanId = plan.Id,
-                line.GrossG,
-                line.Crates
-            }
-        ).ToArrayAsync(ct);
+        var offers = await data.ListFareOffersAsync(id, ids, ct);
+        var requests = await data.ListPlanDemandAsync(ids, ct);
+        var quoted = await data.ListQuotedLoadsAsync(ids, ct);
 
         try
         {
@@ -466,8 +357,7 @@ public sealed partial class LogisticsCapacityService
                         "Plan not found on this trip.");
                 }
 
-                await LogisticsAccess.TripAsync(
-                    scope.Db, id, actor, false, token);
+                await LogisticsAccess.TripAsync(Repo(scope), id, actor, false, token);
             },
 
             async (scope, token) =>
@@ -486,18 +376,14 @@ public sealed partial class LogisticsCapacityService
                     throw CapacityRules.Conflict(
                         "Only an open trip can approve fares.");
 
-                var plan = await scope.Db.Set<SalesPlan>()
-                    .SingleAsync(p => p.Id == input.PlanId, token);
+                var plan = await Repo(scope).FindPlanAsync(input.PlanId, token)
+                    ?? throw CapacityRules.Missing("Plan not found on this trip.");
 
                 if (plan.CoordinatorId != trip.CoordinatorId)
                     throw CapacityRules.Conflict(
                         "The plan belongs to another coordinator.");
 
-                var revision = await scope.Db.FareOffers
-                    .Where(f => f.PlanId == input.PlanId)
-                    .OrderByDescending(f => f.Revision)
-                    .Select(f => (int?)f.Revision)
-                    .FirstOrDefaultAsync(token) ?? 0;
+                var revision = await Repo(scope).LatestFareRevisionAsync(input.PlanId, token);
 
                 if (revision != input.ExpectedRevision)
                     throw CapacityRules.Conflict(
@@ -522,9 +408,9 @@ public sealed partial class LogisticsCapacityService
                     ApprovedAtUtc = CapacityRules.Now(clock)
                 };
 
-                scope.Db.FareOffers.Add(offer);
+                Repo(scope).Add(offer);
                 sales.TouchPlan(plan);
-                await scope.Db.SaveChangesAsync(token);
+                await Repo(scope).SaveChangesAsync(token);
 
                 return new CommandResponse(
                     201,

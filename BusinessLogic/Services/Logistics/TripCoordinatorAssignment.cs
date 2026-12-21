@@ -1,8 +1,7 @@
-﻿
 using System.Globalization;
-using HarvestBridge.DAL.EF;
+
 using HarvestBridge.DAL.Model;
-using Microsoft.EntityFrameworkCore;
+using HarvestBridge.DAL.Repositories;
 using Microsoft.Extensions.Configuration;
 
 namespace HarvestBridge.BLL.Services.Logistics;
@@ -10,7 +9,7 @@ namespace HarvestBridge.BLL.Services.Logistics;
 public interface ITripCoordinatorAssignment
 {
     Task<int> ResolveAsync(
-        HarvestBridgeDbContext db,
+        LogisticsRepository data,
         Provider provider,
         CancellationToken ct);
 }
@@ -20,19 +19,10 @@ public sealed class TripCoordinatorAssignment(
     IConfiguration configuration) : ITripCoordinatorAssignment
 {
     public async Task<int> ResolveAsync(
-        HarvestBridgeDbContext db,
+        LogisticsRepository data,
         Provider provider,
         CancellationToken ct)
     {
-        var candidates =
-            from user in db.Users
-            join membership in db.UserRoles on user.Id equals membership.UserId
-            join role in db.Roles on membership.RoleId equals role.Id
-            where user.IsActive &&
-                  user.CooperativeId == provider.CooperativeId &&
-                  role.Name == ParticipantRoles.Coordinator
-            select user.Id;
-
         var configured = configuration[
             "Logistics:CoordinatorByProvider:" +
             provider.Id.ToString(CultureInfo.InvariantCulture)];
@@ -44,7 +34,8 @@ public sealed class TripCoordinatorAssignment(
                     NumberStyles.None,
                     CultureInfo.InvariantCulture,
                     out var id) ||
-                !await candidates.AnyAsync(value => value == id, ct))
+                !await data.HasActiveRoleAsync(
+                    id, provider.CooperativeId, ParticipantRoles.Coordinator, ct))
             {
                 throw CapacityRules.Conflict(
                     "The configured trip coordinator is unavailable.",
@@ -54,10 +45,8 @@ public sealed class TripCoordinatorAssignment(
             return id;
         }
 
-        var ids = await candidates
-            .Distinct()
-            .Take(2)
-            .ToArrayAsync(ct);
+        var ids = await data.ListActiveUserIdsAsync(
+            provider.CooperativeId, ParticipantRoles.Coordinator, 2, ct);
 
         if (ids.Length != 1)
         {

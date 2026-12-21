@@ -1,24 +1,20 @@
-using System.Security.Cryptography;
 using HarvestBridge.BLL.Services.Sales;
 using HarvestBridge.BLL.Services.Sales.Planning;
 using HarvestBridge.DAL.Model;
 using HarvestBridge.DAL.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.BLL.Services.Marketplace
 {
     public class SalesMarketplaceAdapter : ISalesMarketplace
     {
+        private static SalesMarketplaceRepository Data(SalesScope scope) => new(scope.Db);
+
         public async Task<RequestFacts?> RequestAsync(
             SalesScope scope,
             long id,
             CancellationToken cancellationToken)
         {
-            var request = await scope.Db.Requests
-                .AsNoTracking()
-                .SingleOrDefaultAsync(
-                    row => row.Id == id,
-                    cancellationToken);
+            var request = await Data(scope).FindRequestAsync(id, cancellationToken);
 
             return request is null ? null : Facts(request);
         }
@@ -28,12 +24,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
             long id,
             CancellationToken cancellationToken)
         {
-            var lot = await scope.Db.Lots
-                .AsNoTracking()
-                .Include(row => row.Farmer)
-                .SingleOrDefaultAsync(
-                    row => row.Id == id,
-                    cancellationToken);
+            var lot = await Data(scope).FindLotWithFarmerAsync(id, cancellationToken);
 
             if (lot is null)
             {
@@ -69,45 +60,14 @@ namespace HarvestBridge.BLL.Services.Marketplace
             byte[] expectedVersion,
             CancellationToken cancellationToken)
         {
-            if (scope.Db.Database.CurrentTransaction is null)
+            if (!Data(scope).HasActiveTransaction)
             {
                 throw new InvalidOperationException(
                     "A request claim must use the caller's transaction.");
             }
 
-            var candidate = scope.Db.Requests.Where(request =>
-                request.Id == id &&
-                request.CooperativeId == cooperativeId &&
-                request.Status == "Open" &&
-                request.AssignedCoordinatorId == null &&
-                request.Version == expectedVersion);
-
-            int changed;
-
-            if (scope.Db.Database.IsSqlServer())
-            {
-                changed = await candidate.ExecuteUpdateAsync(
-                    update => update.SetProperty(
-                        request => request.AssignedCoordinatorId,
-                        (int?)coordinatorId),
-                    cancellationToken);
-            }
-            else
-            {
-                // ExecuteUpdate bypasses SaveChanges
-                // and the SQLite version helper.
-                var nextVersion = RandomNumberGenerator.GetBytes(8);
-
-                changed = await candidate.ExecuteUpdateAsync(
-                    update => update
-                        .SetProperty(
-                            request => request.AssignedCoordinatorId,
-                            (int?)coordinatorId)
-                        .SetProperty(
-                            request => request.Version,
-                            nextVersion),
-                    cancellationToken);
-            }
+            var claimed = await Data(scope).TryClaimRequestAsync(
+                id, cooperativeId, coordinatorId, expectedVersion, cancellationToken);
 
             var stored = await RequestAsync(
                 scope,
@@ -122,7 +82,7 @@ namespace HarvestBridge.BLL.Services.Marketplace
                     "The request was not found.");
             }
 
-            if (changed == 1)
+            if (claimed)
             {
                 // Claiming changes assignment and rowversion,
                 // not the commercial revision.
