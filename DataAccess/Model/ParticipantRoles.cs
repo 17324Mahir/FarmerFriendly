@@ -8,9 +8,10 @@ public static class ParticipantRoles
     public const string TransportOperator = "TransportOperator";
     public const string StorageOperator = "StorageOperator";
     public const string Driver = "Driver";
+    public const string Admin = "Admin";
 
     public static IReadOnlyList<string> All { get; } =
-        [Farmer, Buyer, Coordinator, TransportOperator, StorageOperator, Driver];
+        [Farmer, Buyer, Coordinator, TransportOperator, StorageOperator, Driver, Admin];
 
     public static bool IsPublic(string? role) => role is Farmer or Buyer;
 }

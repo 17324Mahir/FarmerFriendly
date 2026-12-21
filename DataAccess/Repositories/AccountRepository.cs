@@ -5,8 +5,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HarvestBridge.DAL.Repositories;
 
+public sealed record ManagedParticipant
+{
+    public required int Id { get; init; }
+    public required string DisplayName { get; init; }
+    public required string Email { get; init; }
+    public required string Role { get; init; }
+    public required bool IsActive { get; init; }
+}
+
 public sealed class AccountRepository(HarvestBridgeDbContext db, UserManager<ApplicationUser> users)
 {
+    private static readonly string[] ManagedRoles = ParticipantRoles.All.Where(role => role != ParticipantRoles.Admin).ToArray();
+
     public async Task<IdentityResult> RegisterAsync(
         ApplicationUser user, string password, string role, CancellationToken ct)
     {
@@ -55,6 +66,38 @@ public sealed class AccountRepository(HarvestBridgeDbContext db, UserManager<App
     public Task<ApplicationUser?> FindByEmailAsync(string email) => users.FindByEmailAsync(email);
 
     public Task<IList<string>> GetRolesAsync(ApplicationUser user) => users.GetRolesAsync(user);
+
+    public Task<List<ManagedParticipant>> ListManagedAsync(int cooperativeId, int afterId, int limit, CancellationToken ct) =>
+        ManagedParticipants(cooperativeId).Where(participant => participant.Id > afterId)
+            .OrderBy(participant => participant.Id).Take(limit).ToListAsync(ct);
+
+    public async Task<ManagedParticipant?> SetActiveAsync(int cooperativeId, int id, bool active, CancellationToken ct)
+    {
+        var participants = ManagedParticipants(cooperativeId).Where(participant => participant.Id == id);
+        var securityStamp = Guid.NewGuid().ToString("N");
+        var concurrencyStamp = Guid.NewGuid().ToString("N");
+        await db.Users.Where(user => user.IsActive != active && participants.Any(participant => participant.Id == user.Id))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.IsActive, active)
+                .SetProperty(user => user.SecurityStamp, securityStamp)
+                .SetProperty(user => user.ConcurrencyStamp, concurrencyStamp), ct);
+
+        return await participants.SingleOrDefaultAsync(ct);
+    }
+
+    private IQueryable<ManagedParticipant> ManagedParticipants(int cooperativeId) =>
+        from user in db.Users
+        join member in db.UserRoles on user.Id equals member.UserId
+        join role in db.Roles on member.RoleId equals role.Id
+        where user.CooperativeId == cooperativeId && role.Name != null && ManagedRoles.Contains(role.Name)
+        select new ManagedParticipant
+        {
+            Id = user.Id,
+            DisplayName = user.DisplayName,
+            Email = user.Email!,
+            Role = role.Name!,
+            IsActive = user.IsActive
+        };
 
     public async Task<bool> IsSessionCurrentAsync(CurrentActor actor, string stamp, CancellationToken ct)
     {

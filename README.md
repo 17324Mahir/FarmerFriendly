@@ -2,7 +2,7 @@
 
 HarvestBridge helps a Bangladeshi agricultural cooperative sell on-hand produce from several farms and share a truck across buyers. A farmer lists a lot and its payment terms. A buyer requests a quantity and delivery window. The cooperative coordinator finds compatible lots, prices the freight and any storage, and sends each buyer their own quote. Only the assigned coordinator can turn the buyers’ acceptances into confirmed orders.
 
-**API status.** The API supports accounts, farmer lots, buyer requests, coordinator claims, shipment planning, quotes, orders, settlement, transport and storage capacity, physical handoffs, and consent-based driver tracking. The SQL Server migration set includes Identity, Sales, Settlement, Marketplace, Logistics and Tracking; the deployment owner applies reviewed migrations to the shared database. The [Marketplace handoff](docs/rafayet-marketplace-handoff.md) explains how to publish grade-A tomatoes with crop ID 1 and grade ID 2. The [Logistics handoff](docs/ahnaf-logistics-handoff.md) explains provider setup, reservations, custody, driver consent and integration with the real Marketplace, Sales and Settlement services. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
+**API status.** The API supports accounts, shipment planning, quotes, orders and settlement. The EF migrations create the Identity, Sales and Settlement schemas on SQL Server. The settlement module records payment evidence, issues immutable receipts and exports HTML and CSV. Workflow tests supply synthetic Marketplace and Logistics records. [Team handoff](docs/team-workflow.md#mahir--platform-identity-and-sales)
 
 ## Start here if you’re on the team
 
@@ -34,11 +34,13 @@ dotnet run --project Presentation/Api/HarvestBridge.csproj --launch-profile http
   --role Coordinator --email 'coordinator@example.test' --display-name 'Cooperative Coordinator'
 ```
 
-The [Sales Postman collection](docs/postman/README.md) follows a two-buyer shipment from request claims to orders. The [Logistics Postman collection](docs/postman/Ahnaf-README.md) adds capacity publication, physical custody, dispatch, consented tracking, receiving, payment and collected cancellation with a physical return. Its opt-in automated runner uses a disposable local database and the real module services. Other automated tests cover buyer-specific access, exact BDT amounts, capacity failures and authorized replay.
+Run the same command with `--role Admin` and a separate email to provision a portal administrator. After applying the Admin role migration, sign in through the portal and open **Participants**. Admins can create Coordinator accounts and activate or deactivate participants in their cooperative. Deactivation ends existing sessions. Deployment operators provision Admin accounts.
+
+The Postman collection follows a two-buyer shipment from request claims to orders on a database with the integrated modules. The automated tests exercise the sales workflow with isolated fixtures, including buyer-specific access, exact BDT amounts, capacity failures and replay of the original confirmation. [Postman collection and test setup](docs/postman/README.md)
 
 ## Run the portal locally
 
-Keep the API running on its HTTPS profile. In a second terminal, open `Presentation/Portal` and start the Next.js development server. On this project’s Mac, Node 26 loads the public ASP.NET development certificate for the loopback API connection.
+Start the Next.js development server from `Presentation/Portal`. To use live accounts and records, run the API on its HTTPS profile in a separate terminal. On this project’s Mac, Node 26 loads the public ASP.NET development certificate for the loopback API connection.
 
 ```sh
 cd Presentation/Portal
@@ -48,20 +50,40 @@ npm run dev -- --hostname localhost --port 3000
 
 Open [the cooperative workspace](http://localhost:3000). Sign in as a provisioned coordinator to claim requests, prepare plans, issue quotes and confirm shipments. A buyer can look up quotes for their own request, accept a version and view their orders. A fresh development database starts with empty lists.
 
-### Review the six workspaces
+### Explore the feature demo
 
-You can run the portal alone and select a role under **Explore workspaces**. The read-only previews use local examples from [the shared shipment](docs/acceptance.md) at different stages. They work without an account or database. They make no API calls, save no changes and never access device location. Select **Exit preview** to return to the live portal.
+Start the portal and choose a role under **Explore workspaces**, or follow the sample shipment. The read-only previews use synthetic records and a sample map without a database or account. Select **Exit preview** to return to the live portal. [Sample shipment](http://localhost:3000/#sample-shipment)
 
 | Workspace | What to try |
 | --- | --- |
-| [Farmer](http://localhost:3000/?preview=Farmer#lots) | Review stock, edit pickup windows and set payment terms. |
-| [Buyer](http://localhost:3000/?preview=Buyer#market) | Filter lots, draft a request, compare quote lines and inspect receiving forms under Orders. |
-| [Coordinator](http://localhost:3000/?preview=Coordinator#requests) | Review requests, prepare quotes, inspect payments under Orders and open a dispatched trip under Transport to see the sample map. |
+| [Farmer](http://localhost:3000/?preview=Farmer#lots) | Review tomatoes, potatoes and eggplants, their pickup windows and payment terms. Open the publish or edit form. |
+| [Buyer](http://localhost:3000/?preview=Buyer#market) | Filter produce, open a delivery request form and review quotes, orders and settlement. |
+| [Coordinator](http://localhost:3000/?preview=Coordinator#requests) | Review incoming requests, shipment plans, quote rounds, orders, payments and disputes. |
 | [Transport operator](http://localhost:3000/?preview=TransportOperator#trips) | Open a trip to inspect fares and the collection manifest. |
 | [Storage operator](http://localhost:3000/?preview=StorageOperator#storage) | Review bay capacity, expected arrivals and intake checklists. |
-| [Driver](http://localhost:3000/?preview=Driver#driving) | Review assigned trips and when location sharing is available. |
+| [Driver](http://localhost:3000/?preview=Driver#driving) | Review assigned trips and when location sharing becomes available. |
+| [Admin](http://localhost:3000/?preview=Admin#participants) | Review active and inactive participants, the Coordinator creation form and account activation controls. |
 
-**Integration status.** The real Logistics adapters now connect Sales confirmation to trip and storage reservations, Marketplace collection and return to physical custody, and Settlement receipts to persisted dispatch evidence. The integration tests exercise these services together. A live deployment still needs the reviewed Logistics/Tracking migration, provider memberships, an assigned coordinator and published capacity. See the [Logistics handoff](docs/ahnaf-logistics-handoff.md) for setup and the remaining SQL Server and browser acceptance checks.
+#### Follow a shipment
+
+1. Compare produce, freight, storage and advance terms for the first buyer’s request. [Buyer quote for request 101](http://localhost:3000/?preview=Buyer#quotes/101)
+2. Review the two buyers’ quote progress and what the coordinator needs before confirming orders. [Coordinator plan 31](http://localhost:3000/?preview=Coordinator#plans/31)
+3. Follow dispatch milestones and open **Receiving and receipts** to inspect the delivery and acceptance form. [Dispatched buyer order 701](http://localhost:3000/?preview=Buyer#orders/701)
+4. Open **Receiving and receipts** to inspect receipt 81, download the sample HTML or CSV, and review a dispute. [Settled buyer order 703](http://localhost:3000/?preview=Buyer#orders/703)
+5. Compare the coordinator’s resolution form with the buyer’s settlement view. [Confirmed plan 32](http://localhost:3000/?preview=Coordinator#plans/32)
+
+#### Run the isolated API workflows
+
+From the repository root, run the account, Admin, Sales and Settlement tests against temporary SQLite data. The tests cover public registration and sign-in, Admin access changes, coordinator provisioning, quote acceptance, order confirmation and cancellation, payments, receiving, receipt exports, disputes and refunds.
+
+```sh
+HARVESTBRIDGE_TEST_SQLSERVER= dotnet test HarvestBridge.slnx --filter \
+  'FullyQualifiedName~AccountTests|FullyQualifiedName~ProvisioningTests|FullyQualifiedName~SalesWorkflowTests|FullyQualifiedName~SettlementWorkflowTests'
+```
+
+Run the Postman collection against a temporary HTTPS API for the two-buyer flow, including confirmation replay, cancellation and dispatch resolution. [Postman fixture instructions](docs/postman/README.md#automated-evidence)
+
+The shared database supports public account registration and sign-in. Live participant administration requires the Admin migration and a provisioned Admin account. The Marketplace and Logistics screens use sample records in the demo. Connecting those modules supplies the live lot, request, reservation and handoff data that Sales and Settlement need. [Module integration status](docs/team-workflow.md)
 
 The portal uses the Garden theme from [Hallmark](https://github.com/nutlope/hallmark) with the project's photographs. The trip map uses a simplified [Natural Earth](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) outline stored locally.
 
@@ -82,8 +104,8 @@ The coordinator records any required produce or freight advance before collectio
 | Member | Build and deliver | Start here |
 | --- | --- | --- |
 | **Mahir · integrator** | Shared host and database migrations, all login and authorization, coordinator planning, versioned quotes, confirmations, cancellations, cross-module testing and final merges | [Platform and access](docs/architecture.md) · [Coordinator and database design](docs/database-and-confirmation.md) |
-| **Rafayet · marketplace** | Verify publication, requests and claims with the team. Coordinate physical collection and return with Logistics. | [Marketplace implementation guide](docs/marketplace.md) |
-| **Ahnaf · logistics** | Validate the implemented capacity, reservations, physical handoffs and driver tracking with the team; coordinate SQL Server deployment and live acceptance. | [Logistics handoff](docs/ahnaf-logistics-handoff.md) · [Implementation requirements](docs/logistics.md) |
+| **Rafayet · marketplace** | Implement lots and buyer requests, then connect claims and stock allocation to Sales. | [Marketplace implementation guide](docs/marketplace.md) |
+| **Ahnaf · logistics** | Implement provider, trip and bay-day operations, then connect reservations, physical handoffs and driver tracking. | [Logistics implementation guide](docs/logistics.md) |
 | **Chinmay · settlement** | Verify the merged payments, receipts and exports with Ahnaf’s live dispatch and receiving adapter. | [Settlement follow-up](docs/settlement.md#start-here) |
 
 ## Team references

@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HarvestBridge.BLL.Services.Identity.Provisioning;
 using HarvestBridge.DAL.EF;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -53,6 +55,7 @@ public sealed class AccountTests : IAsyncLifetime
     [InlineData("TransportOperator")]
     [InlineData("StorageOperator")]
     [InlineData("Driver")]
+    [InlineData("Admin")]
     public async Task Staff_roles_cannot_self_register(string role)
     {
         using var browser = api.CreateBrowser();
@@ -156,13 +159,82 @@ public sealed class AccountTests : IAsyncLifetime
         Assert.False((await Session(browser)).Authenticated);
     }
 
+    [Fact]
+    public async Task Admin_can_create_a_coordinator_and_revoke_sessions_by_deactivating_the_account()
+    {
+        const string participants = "/api/v1/admin/participants";
+        const string adminEmail = "administrator@example.test";
+        const string coordinatorEmail = "coordinator@example.test";
+        int adminId;
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HarvestBridgeDbContext>();
+            var connection = (SqliteConnection)db.Database.GetDbConnection();
+            connection.CreateFunction("IS_ROLEMEMBER", (string role) => role == "HarvestBridgeProvisioner" ? 1 : 0);
+            var provisioner = scope.ServiceProvider.GetRequiredService<ParticipantProvisioner>();
+            adminId = await provisioner.CreateAsync(new("Admin", adminEmail, "Demo Admin", null), Password);
+        }
+
+        using var admin = api.CreateBrowser();
+        using var coordinator = api.CreateBrowser();
+        using var freshBrowser = api.CreateBrowser();
+        using var anonymous = await coordinator.GetAsync(participants);
+        await AssertProblem(anonymous, HttpStatusCode.Unauthorized, "authentication_required");
+
+        var adminSession = await SignIn(admin, adminEmail);
+        Assert.Equal("Admin", adminSession.User!.Role);
+        var registration = new { displayName = "Demo Coordinator", email = coordinatorEmail, password = Password };
+        using var csrfDenied = await admin.PostAsJsonAsync(participants, registration);
+        await AssertProblem(csrfDenied, HttpStatusCode.BadRequest, "invalid_csrf_token");
+
+        admin.DefaultRequestHeaders.Add("X-CSRF-TOKEN", adminSession.CsrfToken);
+        using var created = await admin.PostAsJsonAsync(participants, registration);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var account = await created.Content.ReadFromJsonAsync<ParticipantData>();
+        Assert.NotNull(account);
+        Assert.Equal("Coordinator", account.Role);
+        Assert.Equal(coordinatorEmail, account.Email);
+        Assert.True(account.IsActive);
+
+        using var duplicate = await admin.PostAsJsonAsync(participants, registration);
+        await AssertProblem(duplicate, HttpStatusCode.Conflict, "email_in_use");
+        var page = await admin.GetFromJsonAsync<ParticipantPage>(participants);
+        Assert.NotNull(page);
+        Assert.Equal(account, Assert.Single(page.Items));
+        Assert.Null(page.NextCursor);
+        var nextPage = await admin.GetFromJsonAsync<ParticipantPage>($"{participants}?cursor={account.Id}");
+        Assert.NotNull(nextPage);
+        Assert.Empty(nextPage.Items);
+        using var lockedAdmin = await admin.PatchAsJsonAsync($"{participants}/{adminId}", new { isActive = false });
+        Assert.Equal(HttpStatusCode.NotFound, lockedAdmin.StatusCode);
+
+        Assert.True((await SignIn(coordinator, coordinatorEmail)).Authenticated);
+        using var forbidden = await coordinator.GetAsync(participants);
+        await AssertProblem(forbidden, HttpStatusCode.Forbidden, "forbidden");
+        var target = $"{participants}/{account.Id}";
+        using var missingStatus = await admin.PatchAsJsonAsync(target, new { });
+        Assert.Equal(HttpStatusCode.BadRequest, missingStatus.StatusCode);
+
+        using var deactivated = await admin.PatchAsJsonAsync(target, new { isActive = false });
+        Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+        Assert.False((await deactivated.Content.ReadFromJsonAsync<ParticipantData>())!.IsActive);
+        using var denied = await Post(freshBrowser, "login", new { email = coordinatorEmail, password = Password },
+            (await Session(freshBrowser)).CsrfToken);
+        await AssertProblem(denied, HttpStatusCode.Unauthorized, "invalid_credentials");
+
+        using var reactivated = await admin.PatchAsJsonAsync(target, new { isActive = true });
+        Assert.Equal(HttpStatusCode.OK, reactivated.StatusCode);
+        Assert.False((await Session(coordinator)).Authenticated);
+        Assert.True((await SignIn(freshBrowser, coordinatorEmail)).Authenticated);
+    }
+
     private static object Registration(string role, string email = Email) =>
         new { displayName = DisplayName, email, password = Password, role };
 
-    private static async Task<SessionData> SignIn(HttpClient browser)
+    private static async Task<SessionData> SignIn(HttpClient browser, string email = Email)
     {
         var token = (await Session(browser)).CsrfToken;
-        using var login = await Post(browser, "login", new { email = Email, password = Password }, token);
+        using var login = await Post(browser, "login", new { email, password = Password }, token);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Contains(login.Headers.GetValues("Set-Cookie"), cookie =>
             cookie.StartsWith("__Host-HarvestBridge.Session=", StringComparison.Ordinal) &&
@@ -207,4 +279,6 @@ public sealed class AccountTests : IAsyncLifetime
 
     private sealed record SessionData(bool Authenticated, string CsrfToken, UserData? User);
     private sealed record UserData(int Id, string DisplayName, string Role);
+    private sealed record ParticipantData(int Id, string DisplayName, string Email, string Role, bool IsActive);
+    private sealed record ParticipantPage(ParticipantData[] Items, string? NextCursor);
 }

@@ -33,6 +33,14 @@ type Summary = {
   balanceDueBdt: string | null;
   refundableCreditBdt: string;
   lines?: { orderLineId: string; dispatchedG?: string; advanceDueBdt?: string; advancePaidBdt?: string }[];
+  payments?: {
+    paymentId: string;
+    kind: string;
+    method: string;
+    amount: string;
+    reference: string;
+    occurredAtUtc: string;
+  }[];
 };
 type Issue = {
   disputeId: string;
@@ -43,6 +51,8 @@ type Issue = {
   etag?: string;
 };
 type Receipt = {
+  receiptId: string;
+  orderId: string;
   issuedAtUtc: string;
   invoiceTotal: string;
   dueAtIssue: string;
@@ -189,6 +199,7 @@ function Receiving({ order, summary, done }: { order: Order; summary: Summary; d
 }
 function ReceiptView({ path }: { path: string }) {
   const receipt = useRead<Receipt>(path);
+  const preview = previewRole();
   return (
     <Read resource={receipt}>
       {(r) => (
@@ -213,17 +224,23 @@ function ReceiptView({ path }: { path: string }) {
             Invoice {money(r.invoiceTotal)}, due at issue {money(r.dueAtIssue)}, credit{" "}
             {money(r.creditAtIssue)}
           </p>
-          {!previewRole() && (
-            <div className="actions">
-              <a className="secondary" target="_blank" rel="noopener" href={base + path + "/exports/html"}>
-                Open receipt
-              </a>
-              <a className="secondary" download href={base + path + "/exports/csv"}>
-                <FileDown size={18} />
-                Download CSV
-              </a>
-            </div>
-          )}
+          <div className="actions">
+            <a
+              className="secondary"
+              target="_blank"
+              rel="noopener"
+              href={preview ? `/demo/receipt-${r.receiptId}-order-${r.orderId}.html` : base + path + "/exports/html"}
+            >
+              Open receipt
+            </a>
+            <a
+              className="secondary"
+              download
+              href={preview ? `/demo/receipt-${r.receiptId}-order-${r.orderId}.csv` : base + path + "/exports/csv"}
+            >
+              <FileDown size={18} /> Download CSV
+            </a>
+          </div>
         </div>
       )}
     </Read>
@@ -342,6 +359,24 @@ function Balance({ order, buyer, onChanged }: { order: Order; buyer: boolean; on
                   };
                 })}
               />
+            )}
+            {!buyer && !!s.payments?.length && (
+              <>
+                <h4>Recorded payments</h4>
+                <Ledger
+                  headers={["Type", "Method", "Amount", "Reference", "Paid at (Dhaka)"]}
+                  rows={s.payments.map((payment) => ({
+                    id: payment.paymentId,
+                    cells: [
+                      payment.kind,
+                      payment.method,
+                      money(payment.amount),
+                      payment.reference,
+                      dateTime(payment.occurredAtUtc),
+                    ],
+                  }))}
+                />
+              </>
             )}
             {!buyer && <Payment order={order} done={done} />}
             {buyer && !s.receiptIssued && !s.receiptId && order.state !== "Cancelled" && (

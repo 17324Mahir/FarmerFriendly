@@ -2,8 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, BookOpen, LogOut, Menu, Plus, UserRound, X } from "lucide-react";
-import { getSession, previewRole, roles, signOut, type Session, type ParticipantRole } from "@/lib/api";
+import {
+  getSession,
+  previewRole,
+  roles,
+  signOut,
+  type Session,
+  type ParticipantRole,
+} from "@/lib/api";
 import AccountPanel from "@/features/account/AccountPanel";
+import Participants from "@/features/admin/Participants";
 import BuyerWorkspace from "@/features/buyer/BuyerWorkspace";
 import CoordinatorPlanning from "@/features/planning/CoordinatorPlanning";
 import { CoordinatorQuotes, OrdersList, PanelMessage, PlanList } from "./Records";
@@ -23,6 +31,7 @@ const pages = {
   trips: ["Transport", "Check trip capacity, fares and collection progress."],
   storage: ["Storage", "Review bay availability and booked arrivals."],
   driving: ["My trips", "Share your location with the assigned coordinator during a delivery."],
+  participants: ["Participants", "Create coordinator accounts and manage participant access."],
 };
 type Page = keyof typeof pages;
 const access: Record<ParticipantRole, Page[]> = {
@@ -32,6 +41,7 @@ const access: Record<ParticipantRole, Page[]> = {
   TransportOperator: ["trips"],
   StorageOperator: ["storage"],
   Driver: ["driving"],
+  Admin: ["participants"],
 };
 const guide = [
   ["List the harvest", "Farmers publish available produce, pickup times and payment terms."],
@@ -143,9 +153,7 @@ export default function Workspace() {
     const role = previewRole();
     setPreview(role);
     try {
-      const next = role
-        ? { authenticated: true, csrfToken: "", user: { id: 1, displayName: "Sample account", role } }
-        : await getSession();
+      const next = await getSession();
       if (n === version.current) {
         setSession(next);
         setSessionError("");
@@ -203,6 +211,7 @@ export default function Workspace() {
   const isHome = !slug;
   const canRead = slug && links.some((l) => l.slug === slug);
   const showAccount = () => {
+    if (previewRole()) return;
     setPending(null);
     setModal("account");
   };
@@ -254,7 +263,7 @@ export default function Workspace() {
         />
       ) : (
         <PublicHome
-          logistics={hash === "workspaces/logistics"}
+          hash={hash}
           onGuide={showGuide}
           onSignIn={showAccount}
           onJoin={() => setModal("join")}
@@ -294,9 +303,15 @@ export default function Workspace() {
       if (slug === "trips") return <Trips coordinator={coordinator} />;
       if (slug === "storage") return <Storage coordinator={coordinator} />;
       if (slug === "driving") return <Driving />;
+      if (slug === "participants") return <Participants />;
       if (role === "Buyer")
         return (
-          <BuyerWorkspace key={user.id} view={slug === "quotes" ? "quotes" : "orders"} requestId={detail} />
+          <BuyerWorkspace
+            key={user.id}
+            view={slug === "quotes" ? "quotes" : "orders"}
+            requestId={detail}
+            orderId={slug === "orders" && detail !== "new" ? detail : undefined}
+          />
         );
       if (slug === "plans" && detail)
         return (
@@ -366,7 +381,7 @@ export default function Workspace() {
         <div className="preview">
           <div className="container">
             <span>
-              Read-only preview <span> / Sample shipment</span>
+              Read-only preview <span> / Sample records</span>
             </span>
             <select
               aria-label="Preview role"
@@ -481,7 +496,7 @@ export default function Workspace() {
           <button onClick={showGuide}>Workflow guide</button>
         </div>
       </footer>
-      {modal && modal !== "guide" && (
+      {modal && modal !== "guide" && !preview && (
         <Modal label="Account access" onClose={close}>
           <AccountPanel
             onAuthenticated={() => void signedIn()}

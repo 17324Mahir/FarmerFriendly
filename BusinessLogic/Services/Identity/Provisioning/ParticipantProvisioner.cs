@@ -26,10 +26,11 @@ public sealed class ParticipantProvisioner(AccountRepository accounts, IServiceP
         var displayName = account.DisplayName.Trim();
         if (email.Length is 0 or > 256 || !new EmailAddressAttribute().IsValid(email) || displayName.Length is 0 or > 120)
             throw new ProvisioningException("Supply a valid email and a display name of up to 120 characters.");
-        if (account.Role is not (ParticipantRoles.Coordinator or ParticipantRoles.TransportOperator
+        if (account.Role is not (ParticipantRoles.Admin or ParticipantRoles.Coordinator or ParticipantRoles.TransportOperator
             or ParticipantRoles.StorageOperator or ParticipantRoles.Driver))
-            throw new ProvisioningException("Choose Coordinator, TransportOperator, StorageOperator or Driver.");
-        bool needsProvider = account.Role != ParticipantRoles.Coordinator;
+            throw new ProvisioningException("Choose Admin, Coordinator, TransportOperator, StorageOperator or Driver.");
+        bool needsProvider = account.Role is ParticipantRoles.TransportOperator or ParticipantRoles.StorageOperator
+            or ParticipantRoles.Driver;
         if (needsProvider && account.ProviderId is not > 0 || !needsProvider && account.ProviderId.HasValue)
             throw new ProvisioningException("Supply a positive provider ID only for an operator or driver.");
         if (string.IsNullOrWhiteSpace(password) || password.Length > 256)

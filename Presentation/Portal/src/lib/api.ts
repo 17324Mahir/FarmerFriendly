@@ -1,5 +1,5 @@
 export type ParticipantRole =
-  "Coordinator" | "Buyer" | "Farmer" | "TransportOperator" | "StorageOperator" | "Driver";
+  "Coordinator" | "Buyer" | "Farmer" | "TransportOperator" | "StorageOperator" | "Driver" | "Admin";
 
 export type Session = {
   authenticated: boolean;
@@ -24,6 +24,7 @@ export const roles = {
   TransportOperator: "Transport operator",
   StorageOperator: "Storage operator",
   Driver: "Driver",
+  Admin: "Admin",
 } satisfies Record<ParticipantRole, string>;
 
 export function previewRole(): ParticipantRole | null {
@@ -102,6 +103,14 @@ function resetBootstrap() {
 }
 
 export function getSession(): Promise<Session> {
+  const role = previewRole();
+  if (role) {
+    return Promise.resolve({
+      authenticated: true,
+      csrfToken: "",
+      user: { id: 1, displayName: "Sample account", role },
+    });
+  }
   if (!bootstrap) {
     const current = generation;
     bootstrap = request<Session>("/api/v1/auth/session", { headers: { Accept: "application/json" } })
