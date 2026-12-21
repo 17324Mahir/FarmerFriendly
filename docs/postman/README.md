@@ -1,4 +1,14 @@
-# Mahir’s API collection
+# FarmerFriendly Postman collections
+
+## Quick setup
+
+1. Import [FarmerFriendly.postman_collection.json](FarmerFriendly.postman_collection.json) into Postman and select a private local environment.
+2. Set `baseUrl` to the HTTPS API origin and add private environment values for the actors you will use, such as `adminEmail`/`adminPassword`, `farmerEmail`/`farmerPassword`, `buyerEmail`/`buyerPassword`, `coordinatorEmail`/`coordinatorPassword`, `transportEmail`/`transportPassword`, and `storageEmail`/`storagePassword`. Email and password variables are intentionally empty in the exported collection; never save real credentials in the collection or commit an environment file.
+3. Keep Postman’s cookie jar enabled and trust the local HTTPS certificate. Use a disposable development database for requests that create or change records; do not run the write examples against a shared database.
+4. The module folders contain the complete controller-route reference. Scripts refresh CSRF and idempotency headers and capture current ETags from detail reads. Run `python3 docs/postman/check_routes.py` from the repository root to verify route coverage.
+5. To execute a full workflow, choose one of the preserved folders under **Existing runnable workflows (reused)**. Follow the [Mahir workflow setup](#run-the-appendix-a-sequence) or the [Ahnaf workflow guide](Ahnaf-README.md). Do not run every route-reference request as one collection run; many require IDs and ETags from existing records.
+
+## Existing Mahir API workflow
 
 Import `HarvestBridge.Mahir.postman_collection.json` in Postman and select a local environment. The collection uses HTTPS cookies and renews the CSRF token after each sign-in. Keep the cookie jar enabled. Use local environment values for `coordinatorEmail`, `coordinatorPassword`, `buyerAEmail`, `buyerAPassword`, `buyerBEmail` and `buyerBPassword`. Use the account that owns each request and the coordinator assigned to the trip.
 
